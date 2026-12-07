@@ -285,7 +285,7 @@ function populate() {
 }
 function travel(dx, dy) {
   buildWorld(pondX + dx, pondY + dy); visited.add(`${pondX},${pondY}`);
-  const ty0 = dy > 0 ? 6 : WR - 7, tx = dx > 0 ? 8 : dx < 0 ? WC - 9 : riverX(ty0), ty = dx ? riverY(tx) : ty0; let best = 1e9;
+  const ty0 = dy > 0 ? 13 : WR - 14, tx = dx > 0 ? 16 : dx < 0 ? WC - 17 : riverX(ty0), ty = dx ? riverY(tx) : ty0; let best = 1e9;
   for (let y = 2; y < WR - 2; y++) for (let x = 2; x < WC - 2; x++) { const d = Math.hypot(x - tx, y - ty); if (d < best && canStand(C, x, y)) { best = d; P.x = x; P.y = y; } }
   P.vx *= .5; P.vy *= .5; camx = P.x; camy = P.y; populate(); fadeT = performance.now();
   const at = where(); note(`${at[0].toUpperCase() + at.slice(1)}. Waters lead ${['east', 'west', exits.n && 'north', exits.s && 'south'].filter(Boolean).join(', ')}.`, 3200);
@@ -379,9 +379,8 @@ function update(now, dt, t) {
     if (kind[(P.y | 0) * WC + (P.x | 0)] > 0 && (emitD > 2.6 || (sp < .8 && now > emitT + 1800 && C.swim))) { addRipple(P.x, P.y, sp > .8 ? .55 : .3, now, 2.2); emitD = 0; emitT = now; }
   }
   if (!P.jump) {
-    const onH = Math.abs(P.y - riverY(P.x)) < 9, onV = Math.abs(P.x - riverX(P.y)) < 9 * XS;
-    const ex = P.x > WC - 4 && onH ? [1, 0] : P.x < 3 && onH ? [-1, 0] : P.y < 3 && exits.n && onV ? [0, -1] : P.y > WR - 4 && exits.s && onV ? [0, 1] : null;
-    if (ex) travel(ex[0], ex[1]);
+    const pt = portals.find(p => ((P.x - p.x) / (p.rx * XS)) ** 2 + ((P.y - p.y) / p.ry) ** 2 < 1.6);
+    if (pt) travel(pt.dx, pt.dy);
   }
   if (C.swim && !P.jump && Math.hypot(P.vx, P.vy) > 1 && t > bubT + .16) { bubT = t; bubbles.push({ x:P.x - Math.cos(P.ang) * 2.5 * XS * C.sc + (Math.random() - .5) * 2, y:P.y - Math.sin(P.ang) * 2.5 * C.sc + (Math.random() - .5), t }); if (bubbles.length > 40) bubbles.shift(); }
   for (let i = wakes.length - 1; i >= 0; i--) { const w = wakes[i]; if (now - w.t > 1800) { wakes.splice(i, 1); continue; } const f = Math.exp(-dt * 1.2); w.vx *= f; w.vy *= f; w.x += w.vx * dt; w.y += w.vy * dt; }
