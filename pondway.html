@@ -130,7 +130,7 @@ function drawChar(c, x, y, ang, ph, t, jh, sc) {
 
 // ---------- world ----------
 const kind = new Uint8Array(WC * WR), dn = new Float32Array(WC * WR), rip = new Float32Array((COLS + 2) * (ROWS + 2));
-let objs = [], obst = [], pads = [], mm = [], pondX = 0, pondY = 0, riverY = () => WR / 2, fadeT = -1e9;
+let objs = [], obst = [], pads = [], mm = [], pondX = 0, pondY = 0, riverY = () => WR / 2, riverX = () => WC / 2, exits = { n:false, s:false }, fadeT = -1e9;
 // The home pond (0, 0) keeps the original hand-tuned shape; every other pond is generated from its grid position, so revisiting one rebuilds it identically.
 function buildWorld(px, py) {
   pondX = px; pondY = py; const n = py ? px * 92821 + py * 68917 + 5 : px; rng = mkRng(n ? n * 104729 + 7 : 7); const sr = mkRng(n * 7919 + 13);
@@ -139,11 +139,17 @@ function buildWorld(px, py) {
   if (n) { const w = 1 + S.a2 + S.a3 + S.a5; S.rx = Math.min(S.rx, (WC / 2 - 20 - Math.abs(S.cx - WC / 2)) / w); S.ry = Math.min(S.ry, (WR / 2 - 8 - Math.abs(S.cy - WR / 2)) / w); }
   const ma = 3 + sr() * 5, mf = .03 + sr() * .03, mp = sr() * 6.28;
   riverY = x => S.cy + Math.sin(x * mf + mp) * ma * Math.min(1, Math.abs(x - S.cx) / 40);
+  // A side stream between two stacked ponds is decided by the edge they share, so both ponds agree on it.
+  const vLink = edge => mkRng(px * 31337 + edge * 7331 + 99)() < .45;
+  exits = { n:vLink(py - 1), s:vLink(py) };
+  const mb = 3 + sr() * 4, mg = .04 + sr() * .03, mq = sr() * 6.28;
+  riverX = y => S.cx + Math.sin(y * mg + mq) * mb * XS * Math.min(1, Math.abs(y - S.cy) / 20);
   for (let y = 0; y < WR; y++) for (let x = 0; x < WC; x++) {
     const dx = (x - S.cx + .5) / S.rx, dy = (y - S.cy + .5) / S.ry, th = Math.atan2(dy, dx), i = y * WC + x;
     const dp = Math.hypot(dx, dy) / (1 + S.a2 * Math.sin(2 * th + S.p2) + S.a3 * Math.sin(3 * th + S.p3) + S.a5 * Math.sin(5 * th + S.p5));
-    const dr = px || py || x > S.cx ? Math.abs(y + .5 - riverY(x + .5)) / 4 : 9;
-    const d = Math.min(dp, dr); dn[i] = d; kind[i] = d < .58 ? 2 : d < 1 ? 1 : 0;
+    const dr = Math.abs(y + .5 - riverY(x + .5)) / 4;
+    const dv = (exits.n && y < S.cy) || (exits.s && y > S.cy) ? Math.abs(x + .5 - riverX(y + .5)) / (4 * XS) : 9;
+    const d = Math.min(dp, dr, dv); dn[i] = d; kind[i] = d < .58 ? 2 : d < 1 ? 1 : 0;
   }
   shT = new Int16Array(WC).fill(-1); shB = new Int16Array(WC).fill(-1);
   for (let x = 0; x < WC; x++) for (let y = 0; y < WR; y++) if (kind[y * WC + x] > 0) { if (shT[x] < 0) shT[x] = y; shB[x] = y; }
@@ -268,12 +274,12 @@ function populate() {
   for (let i = 0; i < 36; i++) flies.push({ x:Math.random() * WC, y:Math.random() * WR, vx:0, vy:0 });
   spawnSparks();
 }
-function travel(dir) {
-  buildWorld(pondX + dir, pondY);
-  const tx = dir > 0 ? 8 : WC - 9, ty = riverY(tx); let best = 1e9;
+function travel(dx, dy) {
+  buildWorld(pondX + dx, pondY + dy);
+  const ty0 = dy > 0 ? 6 : WR - 7, tx = dx > 0 ? 8 : dx < 0 ? WC - 9 : riverX(ty0), ty = dx ? riverY(tx) : ty0; let best = 1e9;
   for (let y = 2; y < WR - 2; y++) for (let x = 2; x < WC - 2; x++) { const d = Math.hypot(x - tx, y - ty); if (d < best && canStand(C, x, y)) { best = d; P.x = x; P.y = y; } }
   P.vx *= .5; P.vy *= .5; camx = P.x; camy = P.y; populate(); fadeT = performance.now();
-  note(`Pond ${pondX + 1}. ${dir > 0 ? 'The river carries you on.' : 'Back upstream.'}`, 2600);
+  note(`${dy ? 'A side stream' : 'The river'} carries you on. Waters lead ${['east', 'west', exits.n && 'north', exits.s && 'south'].filter(Boolean).join(', ')}.`, 3200);
 }
 function spawnDrops(x, y, n) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = 2 + Math.random() * 5; drops.push({ x, y, vx:Math.cos(a) * v, vy:Math.sin(a) * v * .6, z:Math.random(), vz:7 + Math.random() * 6 }); } if (drops.length > 90) drops.splice(0, drops.length - 90); }
 function act(now, aim) {
@@ -363,7 +369,11 @@ function update(now, dt, t) {
         if (wakes.length > 160) wakes.splice(0, wakes.length - 160); } }
     if (kind[(P.y | 0) * WC + (P.x | 0)] > 0 && (emitD > 2.6 || (sp < .8 && now > emitT + 1800 && C.swim))) { addRipple(P.x, P.y, sp > .8 ? .55 : .3, now, 2.2); emitD = 0; emitT = now; }
   }
-  if (!P.jump) { const dir = P.x > WC - 4 ? 1 : P.x < 3 && (pondX || pondY) ? -1 : 0; if (dir && Math.abs(P.y - riverY(P.x)) < 9) travel(dir); }
+  if (!P.jump) {
+    const onH = Math.abs(P.y - riverY(P.x)) < 9, onV = Math.abs(P.x - riverX(P.y)) < 9 * XS;
+    const ex = P.x > WC - 4 && onH ? [1, 0] : P.x < 3 && onH ? [-1, 0] : P.y < 3 && exits.n && onV ? [0, -1] : P.y > WR - 4 && exits.s && onV ? [0, 1] : null;
+    if (ex) travel(ex[0], ex[1]);
+  }
   if (C.swim && !P.jump && Math.hypot(P.vx, P.vy) > 1 && t > bubT + .16) { bubT = t; bubbles.push({ x:P.x - Math.cos(P.ang) * 2.5 * XS * C.sc + (Math.random() - .5) * 2, y:P.y - Math.sin(P.ang) * 2.5 * C.sc + (Math.random() - .5), t }); if (bubbles.length > 40) bubbles.shift(); }
   for (let i = wakes.length - 1; i >= 0; i--) { const w = wakes[i]; if (now - w.t > 1800) { wakes.splice(i, 1); continue; } const f = Math.exp(-dt * 1.2); w.vx *= f; w.vy *= f; w.x += w.vx * dt; w.y += w.vy * dt; }
   for (let i = drops.length - 1; i >= 0; i--) { const d = drops[i]; d.x += d.vx * dt * XS; d.y += d.vy * dt; d.z += d.vz * dt; d.vz -= 24 * dt; if (d.z < 0) { if (Math.random() < .5) addRipple(d.x, d.y, .22, now); drops.splice(i, 1); } }
