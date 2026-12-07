@@ -41,7 +41,7 @@
   <div id="stick"><div id="knob"></div></div>
   <div id="btns">
     <div class="row"><button data-k="-">-</button><button data-k="=">+</button><button data-k="m">map</button></div>
-    <div class="row"><button data-k="r">rain</button><button data-k="n">snd</button><button data-k="Escape">back</button></div>
+    <div class="row"><button data-k="r">rain</button><button data-k="n">snd</button><button data-k="c">swap</button><button data-k="Escape">back</button></div>
     <button id="act" data-k=" ">hop</button>
   </div>
 </div>
@@ -341,7 +341,7 @@ function camera(dt) {
   zoom += (zTarget - zoom) * (1 - Math.exp(-dt * 8)); setView(zoom); const k = 1 - Math.exp(-dt * 4); camx += (P.x - camx) * k; camy += (P.y - camy) * k;
   camx = clamp(camx, VW / 2, WC - VW / 2); camy = clamp(camy, VH / 2, WR - VH / 2); const cx0 = clamp(camx - VW / 2, 0, Math.max(0, WC - VW)), cy0 = clamp(camy - VH / 2, 0, Math.max(0, WR - VH)); gox = Math.floor(cx0); goy = Math.floor(cy0); fx = (cx0 - gox) * ks; fy = (cy0 - goy) * ks;
 }
-function spawnSparks() { sparks = []; let g = 0; while (sparks.length < 14 && g++ < 6000) { const x = 2 + Math.random() * (WC - 4), y = 2 + Math.random() * (WR - 4); if (canStand(C, x, y)) sparks.push({ x, y, p:Math.random() * 6 }); } }
+function spawnSparks() { sparks = []; let g = 0; while (sparks.length < 14 && g++ < 6000) { const x = 2 + Math.random() * (WC - 4), y = 2 + Math.random() * (WR - 4); if (CHARS.some(c => canStand(c, x, y))) sparks.push({ x, y, p:Math.random() * 6 }); } }
 function startGame() {
   C = CHARS[sel]; C.rgb = hex2rgb(C.color); let best = 1e9; P = { x:0, y:0, vx:0, vy:0, ang:0, ph:0, jump:null, jh:0 };
   const tg = C.swim ? [WC / 2, WR / 2] : [24, WR / 2];
@@ -364,6 +364,13 @@ function travel(dx, dy) {
   const at = where(); note(`${at[0].toUpperCase() + at.slice(1)}. Waters lead ${['east', 'west', exits.n && 'north', exits.s && 'south'].filter(Boolean).join(', ')}.`, 3200);
 }
 function spawnDrops(x, y, n) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = 2 + Math.random() * 5; drops.push({ x, y, vx:Math.cos(a) * v, vy:Math.sin(a) * v * .6, z:Math.random(), vz:7 + Math.random() * 6 }); } if (drops.length > 90) drops.splice(0, drops.length - 90); }
+function swapTo(i) {
+  const c = CHARS[i]; if (c === C || P.jump) return false; let best = 1e9, bx = 0, by = 0;
+  for (let y = Math.max(1, P.y - 25 | 0); y < Math.min(WR - 1, P.y + 25); y++) for (let x = Math.max(1, P.x - 42 | 0); x < Math.min(WC - 1, P.x + 42); x++) { const d = Math.hypot((x - P.x) / XS, y - P.y); if (d < best && canStand(c, x, y)) { best = d; bx = x; by = y; } }
+  if (best === 1e9) return false;
+  sel = i; C = c; C.rgb = hex2rgb(C.color); P.x = bx; P.y = by; P.vx = P.vy = 0; addRipple(P.x, P.y, 1, performance.now()); plop(.9); note(`${C.name}, the ${C.kind}.`, 2200); return true;
+}
+function swapNext() { for (let j = 1; j < 4; j++) if (swapTo((sel + j) % 4)) return; note('No one else fits here.', 1400); }
 function act(now, aim) {
   if (P.jump) return;
   if (!C.jump) { for (let k = 0; k < 3; k++) addRipple(P.x, P.y, 1.1, now + k * 260); plop(); note('Splash!', 1000); return; }
@@ -406,6 +413,8 @@ function onKey(e) {
   }
   if (k === 'escape') { state = 'select'; keys.clear(); ripples = []; zTarget = 1; setView(1); return; }
   if (k === ' ') { e.preventDefault(); if (!e.repeat) act(performance.now()); return; }
+  if (k.length === 1 && '1234'.includes(k)) { if (!swapTo(+k - 1) && CHARS[+k - 1] !== C) note(`No room for ${CHARS[+k - 1].name} near here.`, 1400); return; }
+  if (k === 'c') { swapNext(); return; }
   if (k === 'f') { follow = !follow; saveSettings(); cv.style.cursor = follow ? 'crosshair' : ''; note(follow ? 'Following your cursor.' : 'Keyboard steering.', 1400); return; }
   if (k === '=' || k === '+') { zTarget = Math.min(3.4, zTarget * 1.25); return; }
   if (k === '-' || k === '_') { zTarget = Math.max(ZMIN, zTarget / 1.25); return; }
@@ -438,7 +447,7 @@ cv.addEventListener('pointerdown', e => { if (state !== 'play' || !follow || !mo
 cv.addEventListener('wheel', e => { if (state !== 'play') return; e.preventDefault(); zTarget = clamp(zTarget * (e.deltaY < 0 ? 1.12 : .89), ZMIN, 3.4); }, { passive:false });
 
 function update(now, dt, t) {
-  if (tipAt && now > tipAt) { tipAt = 0; note('Pink portals at the ends of the rivers lead to new ponds.', 5000); }
+  if (tipAt && now > tipAt) { tipAt = 0; note('Pink portals lead to new areas. Press 1-4 or C to swap animals.', 5000); }
   const has = (...a) => a.some(k => keys.has(k));
   if (P.jump) {
     const J = P.jump, u = (now - J.t0) / (J.d * 1000), uc = Math.min(1, u), e = uc * uc * (3 - 2 * uc); J.u = u;
