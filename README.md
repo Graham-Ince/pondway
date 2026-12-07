@@ -1,5 +1,7 @@
 # Pondway
 
+<p align="center"><img src="docs/logo.gif" alt="The Pondway title in shifting rainbow ASCII letters" width="720"></p>
+
 A calm, endless world to explore, drawn entirely in ASCII. Start at the home pond as a frog, a tadpole or a catfish, step through the pink portals, and wander through rivers, lakes, marshes, meadows, forests and boulder fields. Every area is generated on the fly. Swap animals whenever the terrain calls for it.
 
 The whole game is one HTML file with no dependencies and no build step.
