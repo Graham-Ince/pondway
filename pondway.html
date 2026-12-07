@@ -287,9 +287,14 @@ function act(now, aim) {
 }
 addEventListener('pointerdown', audioInit);
 addEventListener('keydown', onKey);
+const SAVE_KEY = 'pondway.settings';
+// Storage can be blocked (private mode, some file:// setups); settings then just don't persist.
+function saveSettings() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ follow, soundOn })); } catch (e) { if (!(e instanceof DOMException)) throw e; } }
+try { const saved = JSON.parse(localStorage.getItem(SAVE_KEY)); if (saved) { follow = saved.follow === true; soundOn = saved.soundOn !== false; } } catch (e) { if (!(e instanceof DOMException || e instanceof SyntaxError)) throw e; }
+cv.style.cursor = follow ? 'crosshair' : '';
 function onKey(e) {
   const k = e.key.toLowerCase(); audioInit();
-  if (k === 'n') { soundOn = !soundOn; if (AC) master.gain.setTargetAtTime(soundOn ? .55 : 0, AC.currentTime, .1); if (state === 'play') note(soundOn ? 'Sound on.' : 'Sound off.', 1000); return; }
+  if (k === 'n') { soundOn = !soundOn; saveSettings(); if (AC) master.gain.setTargetAtTime(soundOn ? .55 : 0, AC.currentTime, .1); if (state === 'play') note(soundOn ? 'Sound on.' : 'Sound off.', 1000); return; }
   if (state === 'select') {
     if (k === 'arrowleft' || k === 'a') sel = (sel + 3) % 4; else if (k === 'arrowright' || k === 'd') sel = (sel + 1) % 4;
     else if (k.length === 1 && '1234'.includes(k)) { sel = +k - 1; startGame(); } else if (k === 'enter' || k === ' ') startGame(); else return;
@@ -297,7 +302,7 @@ function onKey(e) {
   }
   if (k === 'escape') { state = 'select'; keys.clear(); ripples = []; zTarget = 1; setView(1); return; }
   if (k === ' ') { e.preventDefault(); if (!e.repeat) act(performance.now()); return; }
-  if (k === 'f') { follow = !follow; cv.style.cursor = follow ? 'crosshair' : ''; note(follow ? 'Following your cursor.' : 'Keyboard steering.', 1400); return; }
+  if (k === 'f') { follow = !follow; saveSettings(); cv.style.cursor = follow ? 'crosshair' : ''; note(follow ? 'Following your cursor.' : 'Keyboard steering.', 1400); return; }
   if (k === '=' || k === '+') { zTarget = Math.min(3.4, zTarget * 1.25); return; }
   if (k === '-' || k === '_') { zTarget = Math.max(ZMIN, zTarget / 1.25); return; }
   if (k === 'm') { zTarget = zTarget > ZMIN * 1.05 ? ZMIN : 1.6; return; }
