@@ -128,13 +128,13 @@ function catfish(t) {
 }
 const CHARS = [
   { name:'Leaper', kind:'green frog', speed:15, sc:1, sh:[4, 2.2], jump:13, follow:1, swim:false, color:'#7dffb0', can:'LP',
-    blurb:'A long-legged green frog. Walks the shore and lily pads, and leaps across open water.',
+    blurb:'A long-legged green frog. Fastest on land, and leaps across water and over rocks.', skill:'Fast on land. Space leaps over water and rocks.',
     draw:frog({ body:'#37b866', hi:'#b6ffc4', lo:'#1b6a3c', toe:'#c8ff9a', eye:'#f2f0c0' }) },
   { name:'Hopper', kind:'tree frog', speed:11, sc:1, sh:[4, 2.6], jump:8, swim:false, color:'#ffd45e', can:'LPS',
-    blurb:'A chunky golden tree frog with sticky orange toes. Slower, but wades through the shallows.',
+    blurb:'A chunky golden tree frog with sticky orange toes. Slow, but climbs over rocks and trees and wades the shallows.', skill:'Climbs over rocks and trees, wades the shallows.',
     draw:frog({ body:'#d6a92c', hi:'#fff3a8', lo:'#8a5a1c', toe:'#ff9a3a', eye:'#ffb25e', fat:true, stripe:'#7a3f12' }) },
-  { name:'Tad', kind:'tadpole', speed:20, sc:1, sh:[3, 1.6], jump:9, swim:true, color:'#ff8fc7', can:'SDP', blurb:'A tadpole. The quickest swimmer, seen underwater. Space leaps up out of the water.', draw:tadpole },
-  { name:'Big Fish', kind:'catfish', speed:9, sc:1, sh:[8, 2.2], jump:15, swim:true, color:'#9d8bff', can:'D', blurb:'A whiskered catfish. Glides underwater in the deep middle. Space breaches out of the water in a great leap.', draw:catfish }
+  { name:'Tad', kind:'tadpole', speed:20, sc:1, sh:[3, 1.6], jump:9, swim:true, color:'#ff8fc7', can:'SDP', blurb:'A tadpole. The quickest swimmer, in shallow or deep water, but it cannot leave the water.', skill:'Fastest swimmer, shallow or deep. Stuck in water.', draw:tadpole },
+  { name:'Big Fish', kind:'catfish', speed:9, sc:1, sh:[8, 2.2], jump:15, swim:true, color:'#9d8bff', can:'D', blurb:'A whiskered catfish. Deep water only, but Space breaches over sandbars and strips of land into the next deep pool.', skill:'Deep water only. Space breaches over sandbars and land.', draw:catfish }
 ];
 function drawChar(c, x, y, ang, ph, t, jh, sc) {
   sx.save(); sx.translate(x, y - jh * 1.6); sx.scale(XS * sc, sc);
@@ -265,8 +265,9 @@ function buildWorld(px, py) {
 const onPad = (x, y) => pads.some(p => Math.hypot((x - p.x) * .6, y - p.y) < p.r * .9);
 const blocked = (x, y) => obst.some(o => Math.hypot((x - o.x) * .6, y - o.y) < o.r);
 function canStand(c, x, y) {
-  if (x < 1 || y < 1 || x >= WC - 1 || y >= WR - 1 || blocked(x, y)) return false;
+  if (x < 1 || y < 1 || x >= WC - 1 || y >= WR - 1) return false;
   const k = kind[(y | 0) * WC + (x | 0)];
+  if (c.id !== 'Hopper' && blocked(x, y)) return false;
   return c.id === 'Leaper' ? (k === 0 || onPad(x, y)) : c.id === 'Hopper' ? k < 2 || onPad(x, y) : c.id === 'Tad' ? k > 0 : k === 2;
 }
 CHARS[0].sc = 1.5; CHARS[1].sc = 1.5; CHARS[2].sc = 1.7; CHARS[3].sc = 1.2;
@@ -368,7 +369,7 @@ function swapTo(i) {
   const c = CHARS[i]; if (c === C || P.jump) return false; let best = 1e9, bx = 0, by = 0;
   for (let y = Math.max(1, P.y - 25 | 0); y < Math.min(WR - 1, P.y + 25); y++) for (let x = Math.max(1, P.x - 42 | 0); x < Math.min(WC - 1, P.x + 42); x++) { const d = Math.hypot((x - P.x) / XS, y - P.y); if (d < best && canStand(c, x, y)) { best = d; bx = x; by = y; } }
   if (best === 1e9) return false;
-  sel = i; C = c; C.rgb = hex2rgb(C.color); P.x = bx; P.y = by; P.vx = P.vy = 0; addRipple(P.x, P.y, 1, performance.now()); plop(.9); note(`${C.name}, the ${C.kind}.`, 2200); return true;
+  sel = i; C = c; C.rgb = hex2rgb(C.color); P.x = bx; P.y = by; P.vx = P.vy = 0; addRipple(P.x, P.y, 1, performance.now()); plop(.9); note(`${C.name}: ${C.skill}`, 2600); return true;
 }
 function swapNext() { for (let j = 1; j < 4; j++) if (swapTo((sel + j) % 4)) return; note('No one else fits here.', 1400); }
 function act(now, aim) {
