@@ -148,6 +148,11 @@ let objs = [], obst = [], pads = [], mm = [], pondX = 0, pondY = 0, riverY = () 
 const visited = new Set(['0,0']);
 let tipAt = 0;
 const where = () => !pondX && !pondY ? 'home pond' : [pondY && `${Math.abs(pondY)} ${pondY < 0 ? 'north' : 'south'}`, pondX && `${Math.abs(pondX)} ${pondX > 0 ? 'east' : 'west'}`].filter(Boolean).join(', ');
+const BIOMES = ['pond'];
+let biome = 'pond';
+function layout(b, S, sr) {
+  return { pond:true, rw:4, pools:false, shape:(x, y, d) => d };
+}
 // The home pond (0, 0) keeps the original hand-tuned shape; every other pond is generated from its grid position, so revisiting one rebuilds it identically.
 function buildWorld(px, py) {
   pondX = px; pondY = py; const n = py ? px * 92821 + py * 68917 + 5 : px; rng = mkRng(n ? n * 104729 + 7 : 7); const sr = mkRng(n * 7919 + 13);
@@ -161,12 +166,18 @@ function buildWorld(px, py) {
   exits = { n:vLink(py - 1), s:vLink(py) };
   const mb = 3 + sr() * 4, mg = .04 + sr() * .03, mq = sr() * 6.28;
   riverX = y => S.cx + Math.sin(y * mg + mq) * mb * XS * Math.min(1, Math.abs(y - S.cy) / 20);
+  biome = n ? BIOMES[mkRng(px * 7349 + py * 15731 + 3)() * BIOMES.length | 0] : 'pond';
+  const L = layout(biome, S, sr);
+  // Every non-pond layout gets a deep pool at each river mouth, so any animal can arrive through any portal.
+  const mouths = [[WC - 6, riverY(WC - 6)], [5, riverY(5)]]; if (exits.n) mouths.push([riverX(4), 4]); if (exits.s) mouths.push([riverX(WR - 5), WR - 5]);
   for (let y = 0; y < WR; y++) for (let x = 0; x < WC; x++) {
     const dx = (x - S.cx + .5) / S.rx, dy = (y - S.cy + .5) / S.ry, th = Math.atan2(dy, dx), i = y * WC + x;
-    const dp = Math.hypot(dx, dy) / (1 + S.a2 * Math.sin(2 * th + S.p2) + S.a3 * Math.sin(3 * th + S.p3) + S.a5 * Math.sin(5 * th + S.p5));
-    const dr = Math.abs(y + .5 - riverY(x + .5)) / 4;
-    const dv = (exits.n && y < S.cy) || (exits.s && y > S.cy) ? Math.abs(x + .5 - riverX(y + .5)) / (4 * XS) : 9;
-    const d = Math.min(dp, dr, dv); dn[i] = d; kind[i] = d < .58 ? 2 : d < 1 ? 1 : 0;
+    const dp = L.pond ? Math.hypot(dx, dy) / (1 + S.a2 * Math.sin(2 * th + S.p2) + S.a3 * Math.sin(3 * th + S.p3) + S.a5 * Math.sin(5 * th + S.p5)) : 9;
+    const dr = Math.abs(y + .5 - riverY(x + .5)) / L.rw;
+    const dv = (exits.n && y < S.cy) || (exits.s && y > S.cy) ? Math.abs(x + .5 - riverX(y + .5)) / (L.rw * XS) : 9;
+    let d = L.shape(x + .5, y + .5, Math.min(dp, dr, dv));
+    if (L.pools) for (const [mx, my] of mouths) d = Math.min(d, Math.hypot((x + .5 - mx) / XS, y + .5 - my) / 7);
+    dn[i] = d; kind[i] = d < .58 ? 2 : d < 1 ? 1 : 0;
   }
   shT = new Int16Array(WC).fill(-1); shB = new Int16Array(WC).fill(-1);
   for (let x = 0; x < WC; x++) for (let y = 0; y < WR; y++) if (kind[y * WC + x] > 0) { if (shT[x] < 0) shT[x] = y; shB[x] = y; }
