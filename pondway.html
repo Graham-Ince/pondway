@@ -258,11 +258,15 @@ function startGame() {
   C = CHARS[sel]; C.rgb = hex2rgb(C.color); let best = 1e9; P = { x:0, y:0, vx:0, vy:0, ang:0, ph:0, jump:null, jh:0 };
   const tg = C.swim ? [WC / 2, WR / 2] : [24, WR / 2];
   for (let y = 2; y < WR - 2; y += 1) for (let x = 2; x < WC - 2; x += 1) { const d = Math.hypot(x - tg[0], y - tg[1]); if (d < best && canStand(C, x, y)) { best = d; P.x = x; P.y = y; } }
-  fish = []; flies = []; ripples = []; bubbles = []; drops = []; wakes = []; got = 0; dist = 0; camx = P.x; camy = P.y; zTarget = zoom = 1.6;
-  for (let i = 0; i < 32; i++) { let x, y; do { x = Math.random() * WC; y = Math.random() * WR; } while (kind[(y | 0) * WC + (x | 0)] === 0); fish.push({ x, y, a:Math.random() * 6.28, hue:[180, 320, 50, 260][i % 4], s:Math.random() * 6 }); }
+  dist = 0; camx = P.x; camy = P.y; zTarget = zoom = 1.6;
   nextRain = performance.now() + 40000 + Math.random() * 40000; rainTarget = 0;
+  populate(); tStart = performance.now(); state = 'play'; note(`${C.name}, the ${C.kind}. ${C.blurb}`, 5000);
+}
+function populate() {
+  fish = []; flies = []; ripples = []; bubbles = []; drops = []; wakes = []; got = 0; respawn = 0;
+  for (let i = 0; i < 32; i++) { let x, y; do { x = Math.random() * WC; y = Math.random() * WR; } while (kind[(y | 0) * WC + (x | 0)] === 0); fish.push({ x, y, a:Math.random() * 6.28, hue:[180, 320, 50, 260][i % 4], s:Math.random() * 6 }); }
   for (let i = 0; i < 36; i++) flies.push({ x:Math.random() * WC, y:Math.random() * WR, vx:0, vy:0 });
-  spawnSparks(); tStart = performance.now(); state = 'play'; note(`${C.name}, the ${C.kind}. ${C.blurb}`, 5000);
+  spawnSparks();
 }
 function spawnDrops(x, y, n) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = 2 + Math.random() * 5; drops.push({ x, y, vx:Math.cos(a) * v, vy:Math.sin(a) * v * .6, z:Math.random(), vz:7 + Math.random() * 6 }); } if (drops.length > 90) drops.splice(0, drops.length - 90); }
 function act(now) {
