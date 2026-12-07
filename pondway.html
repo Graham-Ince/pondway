@@ -174,8 +174,8 @@ function layout(b, S, sr, home) {
     for (let k = 0, n = 1 + (sr() * 2 | 0); k < n; k++) bars.push(70 + (k + r(.2, .8)) * (WC - 140) / n);
     for (let k = 0, n = 1 + (sr() * 2 | 0); k < n; k++) addArm(r(3.5, 5));
   } else if (b === 'lake') {
-    S.cx = WC / 2 + r(-8, 8); S.cy = WR / 2 + r(-3, 3); const w = 1 + S.a2 + S.a3 + S.a5;
-    S.rx = (WC / 2 - 16 - Math.abs(S.cx - WC / 2)) / w; S.ry = (WR / 2 - 9 - Math.abs(S.cy - WR / 2)) / w;
+    S.cx = WC / 2 + r(-8, 8); S.cy = WR / 2 + r(-3, 3); S.rot = 0; S.W = r(4, 10); const w = 1 + S.a2 + S.a3 + S.a5;
+    S.rx = (WC / 2 - 16 - S.W - Math.abs(S.cx - WC / 2)) / w; S.ry = (WR / 2 - 9 - S.W * .5 - Math.abs(S.cy - WR / 2)) / w;
     for (let k = 0, n = 3 + (sr() * 3 | 0); k < n; k++) { const a = r(0, 6.28), d = r(.15, .55); addIsle(S.cx + Math.cos(a) * d * S.rx, S.cy + Math.sin(a) * d * S.ry, r(4, 10), r(3, 6)); }
   } else if (b === 'marsh') {
     L.rw = 3; L.shallow = true; const a = r(0, 6.28), c = r(0, 6.28), e = r(0, 6.28);
@@ -186,7 +186,10 @@ function layout(b, S, sr, home) {
     L.rw = 2.6; L.shallow = true;
     for (let k = 0, n = 2 + (sr() * 2 | 0); k < n; k++) blobs.push({ x:r(30, WC - 30), y:r(20, WR - 20), r:r(4, 7) });
     for (let k = 0, n = 1 + (sr() * 2 | 0); k < n; k++) addArm(r(1.8, 2.4));
-  } else if (!home && sr() < .7) addArm(r(2.5, 3.5));
+  } else if (!home) {
+    for (let k = 0, n = 1 + (sr() * 3 | 0); k < n; k++) blobs.push({ x:r(25, WC - 25), y:r(15, WR - 15), r:r(5, 12) });
+    if (sr() < .6) addArm(r(2.5, 3.5));
+  }
   L.pools = !!(arms.length || b !== 'pond');
   L.shape = (x, y, d) => {
     for (const m of arms) { const px = (x - m.x0) / XS, py = y - m.y0, t = Math.max(0, Math.min(1, (px * m.ux + py * m.uy) / m.len)); d = Math.min(d, Math.hypot(px - m.ux * m.len * t, py - m.uy * m.len * t) / (m.w * (1 - .65 * t))); }
@@ -203,9 +206,12 @@ function layout(b, S, sr, home) {
 // The home pond (0, 0) keeps the original hand-tuned shape; every other pond is generated from its grid position, so revisiting one rebuilds it identically.
 function buildWorld(px, py) {
   pondX = px; pondY = py; const n = py ? px * 92821 + py * 68917 + 5 : px; rng = mkRng(n ? n * 104729 + 7 : 7); const sr = mkRng(n * 7919 + 13);
-  const S = n ? { cx:WC / 2 + (sr() - .5) * 30, cy:WR / 2 + (sr() - .5) * 14, rx:112 * (.8 + sr() * .25), ry:50 * (.8 + sr() * .25), a2:sr() * .1, p2:sr() * 6.28, a3:.05 + sr() * .12, p3:sr() * 6.28, a5:.03 + sr() * .08, p5:sr() * 6.28 }
-    : { cx:WC / 2, cy:WR / 2, rx:112, ry:50, a2:0, p2:0, a3:.12, p3:0, a5:.08, p5:1 };
-  if (n) { const w = 1 + S.a2 + S.a3 + S.a5; S.rx = Math.min(S.rx, (WC / 2 - 20 - Math.abs(S.cx - WC / 2)) / w); S.ry = Math.min(S.ry, (WR / 2 - 8 - Math.abs(S.cy - WR / 2)) / w); }
+  // Away from home, ponds sit anywhere, come in many sizes, tilt, and have warped (non-circular) outlines.
+  const S = n ? { cx:WC / 2 + (sr() - .5) * 150, cy:WR / 2 + (sr() - .5) * 60, rx:30 + sr() * 60, ry:16 + sr() * 26, a2:sr() * .25, p2:sr() * 6.28, a3:.05 + sr() * .15, p3:sr() * 6.28, a5:.03 + sr() * .08, p5:sr() * 6.28,
+        rot:(sr() - .5) * .9, W:6 + sr() * 12, k1:.03 + sr() * .04, q1:sr() * 6.28, k2:.03 + sr() * .05, q2:sr() * 6.28 }
+    : { cx:WC / 2, cy:WR / 2, rx:112, ry:50, a2:0, p2:0, a3:.12, p3:0, a5:.08, p5:1, rot:0, W:0, k1:0, q1:0, k2:0, q2:0 };
+  if (n) { const w = 1 + S.a2 + S.a3 + S.a5, c = Math.cos(S.rot), s = Math.sin(S.rot), a = S.rx / XS, hx = Math.hypot(a * c, S.ry * s) * XS * w, hy = Math.hypot(a * s, S.ry * c) * w;
+    const f = Math.min(1, (Math.min(S.cx, WC - S.cx) - 14 - S.W) / hx, (Math.min(S.cy, WR - S.cy) - 8 - S.W * .5) / hy); S.rx *= f; S.ry *= f; }
   const ma = 3 + sr() * 5, mf = .03 + sr() * .03, mp = sr() * 6.28;
   riverY = x => S.cy + Math.sin(x * mf + mp) * ma * Math.min(1, Math.abs(x - S.cx) / 40);
   // A side stream between two stacked ponds is decided by the edge they share, so both ponds agree on it.
@@ -218,7 +224,8 @@ function buildWorld(px, py) {
   // Every non-pond layout gets a deep pool at each river mouth, so any animal can arrive through any portal.
   const mouths = [[WC - 6, riverY(WC - 6)], [5, riverY(5)]]; if (exits.n) mouths.push([riverX(4), 4]); if (exits.s) mouths.push([riverX(WR - 5), WR - 5]);
   for (let y = 0; y < WR; y++) for (let x = 0; x < WC; x++) {
-    const dx = (x - S.cx + .5) / S.rx, dy = (y - S.cy + .5) / S.ry, th = Math.atan2(dy, dx), i = y * WC + x;
+    const ux = (x + .5 + S.W * Math.sin(y * S.k1 + S.q1) - S.cx) / XS, uy = y + .5 + S.W * .5 * Math.sin(x * S.k2 + S.q2) - S.cy, co = Math.cos(S.rot), si = Math.sin(S.rot);
+    const dx = (ux * co + uy * si) * XS / S.rx, dy = (uy * co - ux * si) / S.ry, th = Math.atan2(dy, dx), i = y * WC + x;
     const dp = L.pond ? Math.hypot(dx, dy) / (1 + S.a2 * Math.sin(2 * th + S.p2) + S.a3 * Math.sin(3 * th + S.p3) + S.a5 * Math.sin(5 * th + S.p5)) : 9;
     const dr = Math.abs(y + .5 - riverY(x + .5)) / L.rw;
     const dv = (exits.n && y < S.cy) || (exits.s && y > S.cy) ? Math.abs(x + .5 - riverX(y + .5)) / (Math.min(L.rw, 5) * XS) : 9;
