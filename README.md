@@ -1,12 +1,14 @@
 # Pondway
 
+<p align="center"><img src="docs/logo.gif" alt="The Pondway title in shifting rainbow ASCII letters" width="720"></p>
+
 A calm, endless world to explore, drawn entirely in ASCII. Start at the home pond as a frog, a tadpole or a catfish, step through the pink portals, and wander through rivers, lakes, marshes, meadows, forests and boulder fields. Every area is generated on the fly. Swap animals whenever the terrain calls for it.
 
 The whole game is one HTML file with no dependencies and no build step.
 
 **[Play it in your browser](https://graham-ince.github.io/pondway/)**
 
-![Leaper the green frog sitting on a lily pad at the edge of the pond](docs/screenshot.png)
+<p align="center"><img src="docs/explore.gif" alt="Leaper the frog walks east along the home pond into a pink portal and arrives in a meadow" width="560"></p>
 
 ## Quick start
 
@@ -37,6 +39,8 @@ After the first download the game works offline. Open `pondway.html` again any t
 1. Pick an animal on the start screen.
 2. Explore. Glowing pink portals sit where the water leaves each area: always east and west, and north or south when a side stream runs that way. Walk or swim into one to travel to the next area.
 3. When your animal can't go any further (a catfish in a shallow creek, or a frog at the edge of a wide river), swap to another one with `1` to `4` or `C`.
+
+<p align="center"><img src="docs/swap.gif" alt="Leaper can't leap a wide river, swaps to Tad the tadpole to swim across, then swaps back to Leaper on the far bank" width="560"></p>
 
 Every area can be crossed from any portal to any other, though sometimes only by swapping. Areas are generated from their position, so going back through a portal always returns you to the same place. There's no score to beat and no way to lose.
 
@@ -81,6 +85,8 @@ Mouse steering and sound settings are remembered between visits.
 When you swap, the new animal appears at the nearest spot it can stand.
 
 ## Areas
+
+![Six areas in daylight. Top row: forest, marsh, lake. Bottom row: rocky, river, meadow](docs/areas.png)
 
 | Area | What it's like | Easiest for |
 |---|---|---|
