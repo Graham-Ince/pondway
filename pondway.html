@@ -148,15 +148,17 @@ let objs = [], obst = [], pads = [], mm = [], pondX = 0, pondY = 0, riverY = () 
 const visited = new Set(['0,0']);
 let tipAt = 0;
 const where = () => !pondX && !pondY ? 'home pond' : biome + ', ' + [pondY && `${Math.abs(pondY)} ${pondY < 0 ? 'north' : 'south'}`, pondX && `${Math.abs(pondX)} ${pondX > 0 ? 'east' : 'west'}`].filter(Boolean).join(', ');
-const BIOMES = ['pond', 'river', 'lake', 'marsh', 'meadow'];
+const BIOMES = ['pond', 'pond', 'river', 'river', 'lake', 'marsh', 'marsh', 'meadow', 'meadow', 'forest', 'forest', 'rocky', 'rocky'];
 let biome = 'pond';
-// Per-type look: land hue/saturation/brightness, shore colour and width, flower rate, water hue/saturation, river flow, tree hue, minimap land, and object counts [trees, rocks, reeds, grass, pads].
+// Per-type look: land hue/saturation/brightness, shore colour and width, flower rate, water hue/saturation, river flow, tree hue, tree and rock spacing, ground characters, minimap land, and object counts [trees, rocks, reeds, grass, pads].
 const PAL = {
-  pond:   { h:150, s:.45, lb:0,    sh:40,  ss:.3,  sl:.13, sw:1.07, fl:.992, wh:200, ws:.6,  flow:0, th:160, g:['|', '/\\', ',"'], mm:'#2f6b4f', n:[26, 34, 150, 520, 50] },
-  river:  { h:95,  s:.42, lb:.015, sh:38,  ss:.45, sl:.17, sw:1.2,  fl:.99,  wh:190, ws:.55, flow:4, th:118, g:['|', '/\\', '.,'], mm:'#5d6b2f', n:[18, 40, 120, 420, 14] },
-  lake:   { h:170, s:.32, lb:.005, sh:220, ss:.08, sl:.16, sw:1.13, fl:.996, wh:214, ws:.72, flow:0, th:178, g:['^', '|^', ',.'], mm:'#2f5b5b', n:[32, 30, 90, 380, 28] },
-  marsh:  { h:68,  s:.5, lb:0, sh:28,  ss:.35, sl:.1,  sw:1.1,  fl:.997, wh:150, ws:.42, flow:0, th:84,  g:[';', '~-', ',.'], mm:'#4f5a2a', n:[8, 12, 340, 720, 70] },
-  meadow: { h:105, s:.62, lb:.03, sh:45,  ss:.35, sl:.14, sw:1.06, fl:.972, wh:196, ws:.6,  flow:1.5, th:108, g:['"', "'`", ',"'], mm:'#3f7a2f', n:[44, 48, 80, 650, 8] }
+  pond:   { h:150, s:.45, lb:0,    sh:40,  ss:.3,  sl:.13, sw:1.07, fl:.992, wh:200, ws:.6,  flow:0, th:160, tg:13, rg:6, g:['|', '/\\', ',"'], mm:'#2f6b4f', n:[26, 34, 150, 520, 50] },
+  river:  { h:95,  s:.42, lb:.015, sh:38,  ss:.45, sl:.17, sw:1.2,  fl:.99,  wh:190, ws:.55, flow:4, th:118, tg:13, rg:6, g:['|', '/\\', '.,'], mm:'#5d6b2f', n:[18, 40, 120, 420, 14] },
+  lake:   { h:170, s:.32, lb:.005, sh:220, ss:.08, sl:.16, sw:1.13, fl:.996, wh:214, ws:.72, flow:0, th:178, tg:13, rg:6, g:['^', '|^', ',.'], mm:'#2f5b5b', n:[32, 30, 90, 380, 28] },
+  marsh:  { h:68,  s:.5, lb:0, sh:28,  ss:.35, sl:.1,  sw:1.1,  fl:.997, wh:150, ws:.42, flow:0, th:84,  tg:13, rg:6, g:[';', '~-', ',.'], mm:'#4f5a2a', n:[8, 12, 340, 720, 70] },
+  meadow: { h:105, s:.62, lb:.03, sh:45,  ss:.35, sl:.14, sw:1.06, fl:.972, wh:196, ws:.6,  flow:1.5, th:108, tg:10, rg:5, g:['"', "'`", ',"'], mm:'#3f7a2f', n:[44, 48, 80, 650, 8] },
+  forest: { h:140, s:.4,  lb:-.005, sh:30, ss:.3,  sl:.1,  sw:1.06, fl:.997, wh:180, ws:.5,  flow:1, th:132, tg:6.5, rg:6, g:['|', '!|', '.,'], mm:'#1f4a2a', n:[95, 24, 60, 300, 4] },
+  rocky:  { h:35,  s:.14, lb:.02, sh:30,  ss:.12, sl:.15, sw:1.06, fl:.995, wh:185, ws:.5,  flow:2, th:95,  tg:12, rg:3.4, g:[':', '.:', "'."], mm:'#5a5248', n:[8, 120, 40, 220, 0] }
 };
 let pal = PAL.pond;
 function layout(b, S, sr, home) {
@@ -182,9 +184,10 @@ function layout(b, S, sr, home) {
     L.noise = (x, y) => Math.sin(x * .06 + a) * Math.sin(y * .13 + c) + .7 * Math.sin(x * .023 + y * .04 + e);
     for (let k = 0, n = 12 + (sr() * 7 | 0); k < n; k++) blobs.push({ x:r(15, WC - 15), y:r(10, WR - 10), r:r(4, 9) });
     for (let k = 0, n = 2 + (sr() * 2 | 0); k < n; k++) addArm(r(2.5, 3.5));
-  } else if (b === 'meadow') {
-    L.rw = 2.6; L.shallow = true;
-    for (let k = 0, n = 2 + (sr() * 2 | 0); k < n; k++) blobs.push({ x:r(30, WC - 30), y:r(20, WR - 20), r:r(4, 7) });
+  } else if (b === 'meadow' || b === 'forest' || b === 'rocky') {
+    L.rw = b === 'rocky' ? 2.2 : 2.6; L.shallow = true; const A = r(8, 24), f1 = r(.015, .03), q1 = r(0, 6.28), f2 = r(.05, .09), q2 = r(0, 6.28);
+    riverY = x => S.cy + Math.sin(x * f1 + q1) * A + Math.sin(x * f2 + q2) * 4;
+    for (let k = 0, n = (b === 'forest' ? 1 : 2) + (sr() * 2 | 0); k < n; k++) blobs.push({ x:r(30, WC - 30), y:r(20, WR - 20), r:r(4, 7) });
     for (let k = 0, n = 1 + (sr() * 2 | 0); k < n; k++) addArm(r(1.8, 2.4));
   } else if (!home) {
     for (let k = 0, n = 1 + (sr() * 3 | 0); k < n; k++) blobs.push({ x:r(25, WC - 25), y:r(15, WR - 15), r:r(5, 12) });
@@ -239,13 +242,13 @@ function buildWorld(px, py) {
   const spot = (kd, lo, hi, gap, pool) => { for (let n = 0; n < 600; n++) { const x = 3 + rng() * (WC - 6), y = 5 + rng() * (WR - 8), i = (y | 0) * WC + (x | 0);
     if (kind[i] === kd && dn[i] > lo && dn[i] < hi && !pool.some(o => Math.hypot((o.x - x) * .6, o.y - y) < gap)) return { x, y }; } return null; };
   const all = [];
-  for (let n = 0; n < pal.n[0]; n++) { const p = spot(0, 1.25, 9, 13, all); if (!p) continue; const big = n < pal.n[0] * .58, th = pal.th, sc = big ? 1 : .55, seed = rng() * 9, leaves = [];
+  for (let n = 0; n < pal.n[0]; n++) { const p = spot(0, 1.25, 9, pal.tg, all); if (!p) continue; const big = n < pal.n[0] * .58, th = pal.th, sc = big ? 1 : .55, seed = rng() * 9, leaves = [];
     for (let j = 0; j < 46; j++) { const a = rng() * 6.28, r = Math.sqrt(rng()) * 5; leaves.push({ x:Math.cos(a) * r * 1.15, y:-6.5 + Math.sin(a) * r * .85, r:.7 + rng() * 1.1, l:.38 + rng() * .3 - (Math.sin(a) * r) / 14 }); }
     all.push(p); obst.push({ x:p.x, y:p.y, r:1.3 * sc });
     objs.push({ x:p.x, y:p.y, k:p.y, draw(t) { sx.save(); sx.translate(p.x, p.y); sx.scale(XS * sc, sc); sx.fillStyle = 'rgba(0,0,0,.38)'; sx.beginPath(); sx.ellipse(3, .9, 6, 1.8, .12, 0, 7); sx.fill();
       const ps = -(p.x - camx) * .03; sx.strokeStyle = '#4a2f22'; sx.lineWidth = 1; sx.beginPath(); sx.moveTo(0, 0); sx.lineTo(Math.sin(t * .6 + seed) * .2, -5); sx.stroke();
       for (const l of leaves) E(l.x + ps * Math.min(1.4, -l.y / 6) + Math.sin(t * .9 + seed + l.y * .3) * .2, l.y, l.r * 1.2, l.r, `hsl(${th + l.x * 2},48%,${l.l * 100}%)`); sx.restore(); } }); }
-  for (let n = 0; n < pal.n[1]; n++) { const wet = n > pal.n[1] * .75, p = spot(wet ? 1 : 0, wet ? .75 : 1.05, wet ? .95 : 9, 6, all); if (!p) continue; all.push(p); const sc = .7 + rng() * .8; obst.push({ x:p.x, y:p.y, r:1.6 * sc });
+  for (let n = 0; n < pal.n[1]; n++) { const wet = n > pal.n[1] * .75, p = spot(wet ? 1 : 0, wet ? .75 : 1.05, wet ? .95 : 9, pal.rg, all); if (!p) continue; all.push(p); const sc = .7 + rng() * .8; obst.push({ x:p.x, y:p.y, r:1.6 * sc });
     objs.push({ x:p.x, y:p.y, k:p.y, draw() { sx.save(); sx.translate(p.x, p.y); sx.scale(XS * sc, sc); sx.fillStyle = 'rgba(0,0,0,.4)'; sx.beginPath(); sx.ellipse(1.4, 1.2, 3.4, 1.5, .1, 0, 7); sx.fill();
       Gr(0, 0, 3, 2, '#d3daee', '#3a4258'); E(-.6, -.7, 1.4, .6, 'rgba(70,170,120,.55)'); sx.restore(); } }); }
   for (let n = 0; n < pal.n[2]; n++) { const p = spot(0, 1.0, n < pal.n[2] * .73 ? 1.12 : 1.8, 2.5, []); if (!p) continue; const seed = rng() * 9, cnt = 3 + (rng() * 5 | 0), hh = 7 + rng() * 8;
