@@ -130,16 +130,20 @@ function drawChar(c, x, y, ang, ph, t, jh, sc) {
 
 // ---------- world ----------
 const kind = new Uint8Array(WC * WR), dn = new Float32Array(WC * WR), rip = new Float32Array((COLS + 2) * (ROWS + 2));
-let objs = [], obst = [], pads = [], mm = [], pondN = 0;
+let objs = [], obst = [], pads = [], mm = [], pondN = 0, riverY = () => WR / 2;
 // Pond 0 keeps the original hand-tuned shape; every other pond is generated from its index, so revisiting one rebuilds it identically.
 function buildWorld(n) {
   pondN = n; rng = mkRng(n ? n * 104729 + 7 : 7); const sr = mkRng(n * 7919 + 13);
   const S = n ? { cx:WC / 2 + (sr() - .5) * 30, cy:WR / 2 + (sr() - .5) * 14, rx:112 * (.8 + sr() * .25), ry:50 * (.8 + sr() * .25), a2:sr() * .1, p2:sr() * 6.28, a3:.05 + sr() * .12, p3:sr() * 6.28, a5:.03 + sr() * .08, p5:sr() * 6.28 }
     : { cx:WC / 2, cy:WR / 2, rx:112, ry:50, a2:0, p2:0, a3:.12, p3:0, a5:.08, p5:1 };
   if (n) { const w = 1 + S.a2 + S.a3 + S.a5; S.rx = Math.min(S.rx, (WC / 2 - 20 - Math.abs(S.cx - WC / 2)) / w); S.ry = Math.min(S.ry, (WR / 2 - 8 - Math.abs(S.cy - WR / 2)) / w); }
+  const ma = 3 + sr() * 5, mf = .03 + sr() * .03, mp = sr() * 6.28;
+  riverY = x => S.cy + Math.sin(x * mf + mp) * ma * Math.min(1, Math.abs(x - S.cx) / 40);
   for (let y = 0; y < WR; y++) for (let x = 0; x < WC; x++) {
     const dx = (x - S.cx + .5) / S.rx, dy = (y - S.cy + .5) / S.ry, th = Math.atan2(dy, dx), i = y * WC + x;
-    const d = Math.hypot(dx, dy) / (1 + S.a2 * Math.sin(2 * th + S.p2) + S.a3 * Math.sin(3 * th + S.p3) + S.a5 * Math.sin(5 * th + S.p5)); dn[i] = d; kind[i] = d < .58 ? 2 : d < 1 ? 1 : 0;
+    const dp = Math.hypot(dx, dy) / (1 + S.a2 * Math.sin(2 * th + S.p2) + S.a3 * Math.sin(3 * th + S.p3) + S.a5 * Math.sin(5 * th + S.p5));
+    const dr = n || x > S.cx ? Math.abs(y + .5 - riverY(x + .5)) / 4 : 9;
+    const d = Math.min(dp, dr); dn[i] = d; kind[i] = d < .58 ? 2 : d < 1 ? 1 : 0;
   }
   shT = new Int16Array(WC).fill(-1); shB = new Int16Array(WC).fill(-1);
   for (let x = 0; x < WC; x++) for (let y = 0; y < WR; y++) if (kind[y * WC + x] > 0) { if (shT[x] < 0) shT[x] = y; shB[x] = y; }
