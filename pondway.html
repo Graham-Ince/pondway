@@ -150,6 +150,15 @@ let tipAt = 0;
 const where = () => !pondX && !pondY ? 'home pond' : biome + ', ' + [pondY && `${Math.abs(pondY)} ${pondY < 0 ? 'north' : 'south'}`, pondX && `${Math.abs(pondX)} ${pondX > 0 ? 'east' : 'west'}`].filter(Boolean).join(', ');
 const BIOMES = ['pond', 'river', 'lake', 'marsh', 'meadow'];
 let biome = 'pond';
+// Per-type look: land hue/saturation/brightness, shore colour and width, flower rate, water hue/saturation, river flow, tree hue, minimap land, and object counts [trees, rocks, reeds, grass, pads].
+const PAL = {
+  pond:   { h:150, s:.45, lb:0,    sh:40,  ss:.3,  sl:.13, sw:1.07, fl:.992, wh:200, ws:.6,  flow:0, th:160, g:['|', '/\\', ',"'], mm:'#2f6b4f', n:[26, 34, 150, 520, 50] },
+  river:  { h:95,  s:.42, lb:.015, sh:38,  ss:.45, sl:.17, sw:1.2,  fl:.99,  wh:190, ws:.55, flow:4, th:118, g:['|', '/\\', '.,'], mm:'#5d6b2f', n:[18, 40, 120, 420, 14] },
+  lake:   { h:170, s:.32, lb:.005, sh:220, ss:.08, sl:.16, sw:1.13, fl:.996, wh:214, ws:.72, flow:0, th:178, g:['^', '|^', ',.'], mm:'#2f5b5b', n:[32, 30, 90, 380, 28] },
+  marsh:  { h:68,  s:.5, lb:0, sh:28,  ss:.35, sl:.1,  sw:1.1,  fl:.997, wh:150, ws:.42, flow:0, th:84,  g:[';', '~-', ',.'], mm:'#4f5a2a', n:[8, 12, 340, 720, 70] },
+  meadow: { h:105, s:.62, lb:.03, sh:45,  ss:.35, sl:.14, sw:1.06, fl:.972, wh:196, ws:.6,  flow:1.5, th:108, g:['"', "'`", ',"'], mm:'#3f7a2f', n:[44, 48, 80, 650, 8] }
+};
+let pal = PAL.pond;
 function layout(b, S, sr, home) {
   const L = { pond:b === 'pond' || b === 'lake', rw:4, pools:true, shallow:false, noise:null, braid:null }, arms = [], blobs = [], isles = [], bars = [];
   const r = (a, z) => a + sr() * (z - a);
@@ -205,7 +214,7 @@ function buildWorld(px, py) {
   const mb = 3 + sr() * 4, mg = .04 + sr() * .03, mq = sr() * 6.28;
   riverX = y => S.cx + Math.sin(y * mg + mq) * mb * XS * Math.min(1, Math.abs(y - S.cy) / 20);
   biome = n ? BIOMES[mkRng(px * 7349 + py * 15731 + 3)() * BIOMES.length | 0] : 'pond';
-  const L = layout(biome, S, sr, !n);
+  pal = PAL[biome]; const L = layout(biome, S, sr, !n);
   // Every non-pond layout gets a deep pool at each river mouth, so any animal can arrive through any portal.
   const mouths = [[WC - 6, riverY(WC - 6)], [5, riverY(5)]]; if (exits.n) mouths.push([riverX(4), 4]); if (exits.s) mouths.push([riverX(WR - 5), WR - 5]);
   for (let y = 0; y < WR; y++) for (let x = 0; x < WC; x++) {
@@ -223,22 +232,22 @@ function buildWorld(px, py) {
   const spot = (kd, lo, hi, gap, pool) => { for (let n = 0; n < 600; n++) { const x = 3 + rng() * (WC - 6), y = 5 + rng() * (WR - 8), i = (y | 0) * WC + (x | 0);
     if (kind[i] === kd && dn[i] > lo && dn[i] < hi && !pool.some(o => Math.hypot((o.x - x) * .6, o.y - y) < gap)) return { x, y }; } return null; };
   const all = [];
-  for (let n = 0; n < 26; n++) { const p = spot(0, 1.25, 9, 13, all); if (!p) continue; const big = n < 15, sc = big ? 1 : .55, seed = rng() * 9, leaves = [];
+  for (let n = 0; n < pal.n[0]; n++) { const p = spot(0, 1.25, 9, 13, all); if (!p) continue; const big = n < pal.n[0] * .58, th = pal.th, sc = big ? 1 : .55, seed = rng() * 9, leaves = [];
     for (let j = 0; j < 46; j++) { const a = rng() * 6.28, r = Math.sqrt(rng()) * 5; leaves.push({ x:Math.cos(a) * r * 1.15, y:-6.5 + Math.sin(a) * r * .85, r:.7 + rng() * 1.1, l:.38 + rng() * .3 - (Math.sin(a) * r) / 14 }); }
     all.push(p); obst.push({ x:p.x, y:p.y, r:1.3 * sc });
     objs.push({ x:p.x, y:p.y, k:p.y, draw(t) { sx.save(); sx.translate(p.x, p.y); sx.scale(XS * sc, sc); sx.fillStyle = 'rgba(0,0,0,.38)'; sx.beginPath(); sx.ellipse(3, .9, 6, 1.8, .12, 0, 7); sx.fill();
       const ps = -(p.x - camx) * .03; sx.strokeStyle = '#4a2f22'; sx.lineWidth = 1; sx.beginPath(); sx.moveTo(0, 0); sx.lineTo(Math.sin(t * .6 + seed) * .2, -5); sx.stroke();
-      for (const l of leaves) E(l.x + ps * Math.min(1.4, -l.y / 6) + Math.sin(t * .9 + seed + l.y * .3) * .2, l.y, l.r * 1.2, l.r, `hsl(${160 + l.x * 2},48%,${l.l * 100}%)`); sx.restore(); } }); }
-  for (let n = 0; n < 34; n++) { const wet = n > 25, p = spot(wet ? 1 : 0, wet ? .75 : 1.05, wet ? .95 : 9, 6, all); if (!p) continue; all.push(p); const sc = .7 + rng() * .8; obst.push({ x:p.x, y:p.y, r:1.6 * sc });
+      for (const l of leaves) E(l.x + ps * Math.min(1.4, -l.y / 6) + Math.sin(t * .9 + seed + l.y * .3) * .2, l.y, l.r * 1.2, l.r, `hsl(${th + l.x * 2},48%,${l.l * 100}%)`); sx.restore(); } }); }
+  for (let n = 0; n < pal.n[1]; n++) { const wet = n > pal.n[1] * .75, p = spot(wet ? 1 : 0, wet ? .75 : 1.05, wet ? .95 : 9, 6, all); if (!p) continue; all.push(p); const sc = .7 + rng() * .8; obst.push({ x:p.x, y:p.y, r:1.6 * sc });
     objs.push({ x:p.x, y:p.y, k:p.y, draw() { sx.save(); sx.translate(p.x, p.y); sx.scale(XS * sc, sc); sx.fillStyle = 'rgba(0,0,0,.4)'; sx.beginPath(); sx.ellipse(1.4, 1.2, 3.4, 1.5, .1, 0, 7); sx.fill();
       Gr(0, 0, 3, 2, '#d3daee', '#3a4258'); E(-.6, -.7, 1.4, .6, 'rgba(70,170,120,.55)'); sx.restore(); } }); }
-  for (let n = 0; n < 150; n++) { const p = spot(0, 1.0, n < 110 ? 1.12 : 1.8, 2.5, []); if (!p) continue; const seed = rng() * 9, cnt = 3 + (rng() * 5 | 0), hh = 7 + rng() * 8;
+  for (let n = 0; n < pal.n[2]; n++) { const p = spot(0, 1.0, n < pal.n[2] * .73 ? 1.12 : 1.8, 2.5, []); if (!p) continue; const seed = rng() * 9, cnt = 3 + (rng() * 5 | 0), hh = 7 + rng() * 8;
     objs.push({ x:p.x, y:p.y, k:p.y, draw(t) { sx.save(); sx.translate(p.x, p.y); sx.scale(XS, 1); sx.lineCap = 'round';
       for (let j = 0; j < cnt; j++) { const h = hh * (.6 + (j * 1.37 % 1) * .6), ox = (j - cnt / 2) * .7, sw = Math.sin(t * 1.1 + seed + j) * .7 + (j - cnt / 2) * .25;
         sx.strokeStyle = 'rgba(214,236,200,.85)'; sx.lineWidth = .24; sx.beginPath(); sx.moveTo(ox, 0); sx.quadraticCurveTo(ox + sw * .3, -h * .55, ox + sw, -h); sx.stroke(); } sx.restore(); } }); }
-  for (let n = 0; n < 520; n++) { const x = 3 + rng() * (WC - 6), y = 5 + rng() * (WR - 8), i = (y | 0) * WC + (x | 0); if (kind[i] !== 0 || dn[i] < 1.08) continue; const seed = rng() * 9, h = 3 + rng() * 5, lean = (rng() - .5) * 1.5;
+  for (let n = 0; n < pal.n[3]; n++) { const x = 3 + rng() * (WC - 6), y = 5 + rng() * (WR - 8), i = (y | 0) * WC + (x | 0); if (kind[i] !== 0 || dn[i] < 1.08) continue; const seed = rng() * 9, h = 3 + rng() * 5, lean = (rng() - .5) * 1.5;
     objs.push({ x, y, k:y, draw(t) { sx.save(); sx.translate(x, y); sx.scale(XS, 1); sx.strokeStyle = 'rgba(150,215,190,.6)'; sx.lineWidth = .2; sx.beginPath(); sx.moveTo(0, 0); sx.quadraticCurveTo(lean * .4, -h * .5, lean + Math.sin(t * 1.3 + seed) * .5, -h); sx.stroke(); sx.restore(); } }); }
-  for (let n = 0; n < 50; n++) { const p = spot(1, .72, 1, 8, pads); if (!p) continue; const r = 2.2 + rng() * 1.2, seed = rng() * 9, fl = rng() > .55; pads.push({ x:p.x, y:p.y, r });
+  for (let n = 0; n < pal.n[4]; n++) { const p = spot(1, .72, 1, 8, pads); if (!p) continue; const r = 2.2 + rng() * 1.2, seed = rng() * 9, fl = rng() > .55; pads.push({ x:p.x, y:p.y, r });
     objs.push({ x:p.x, y:p.y, k:-50, draw(t) { sx.save(); sx.translate(p.x, p.y + Math.sin(t * 1.2 + seed) * .12); sx.scale(XS, 1); sx.rotate(seed);
       sx.beginPath(); sx.moveTo(0, 0); sx.arc(0, 0, r, .3, 6.28 - .3); sx.closePath(); const g = sx.createRadialGradient(-r * .3, -r * .3, 0, 0, 0, r); g.addColorStop(0, '#56683a'); g.addColorStop(1, '#1b3322'); sx.fillStyle = g; sx.fill();
       sx.strokeStyle = '#ece9a8'; sx.lineWidth = .45; sx.stroke(); sx.lineWidth = .18; sx.strokeStyle = 'rgba(236,233,170,.8)';
@@ -251,7 +260,7 @@ function buildWorld(px, py) {
     objs.push({ x:p.x, y:p.y, k:p.y + p.ry, draw(t) { const pu = .5 + .5 * Math.sin(t * 2.4); sx.save(); sx.translate(p.x, p.y); sx.scale(XS, 1);
       sx.beginPath(); sx.ellipse(0, 0, p.rx, p.ry, 0, 0, 6.2832); sx.fillStyle = `rgba(255,70,200,${.32 + .2 * pu})`; sx.fill(); sx.lineWidth = 1.8; sx.strokeStyle = '#ff5ad2'; sx.stroke();
       sx.beginPath(); sx.ellipse(0, 0, p.rx * .62, p.ry * .62, 0, 0, 6.2832); sx.lineWidth = .8; sx.strokeStyle = `rgba(255,200,245,${.6 + .4 * pu})`; sx.stroke(); sx.restore(); } }); }
-  mm = []; for (let my = 0; my < 20; my++) for (let mx = 0; mx < 40; mx++) { const k = kind[((my + .5) * WR / 20 | 0) * WC + ((mx + .5) * WC / 40 | 0)]; mm.push(k === 2 ? ['~', '#2a5f9a'] : k === 1 ? ['-', '#3f8fb0'] : ['.', '#2f6b4f']); }
+  mm = []; for (let my = 0; my < 20; my++) for (let mx = 0; mx < 40; mx++) { const k = kind[((my + .5) * WR / 20 | 0) * WC + ((mx + .5) * WC / 40 | 0)]; mm.push(k === 2 ? ['~', '#2a5f9a'] : k === 1 ? ['-', '#3f8fb0'] : ['.', pal.mm]); }
 }
 const onPad = (x, y) => pads.some(p => Math.hypot((x - p.x) * .6, y - p.y) < p.r * .9);
 const blocked = (x, y) => obst.some(o => Math.hypot((x - o.x) * .6, y - o.y) < o.r);
@@ -543,16 +552,16 @@ function world(t, dim, now, lights) {
     let ch = ' ', big = 0, bc = '|', edgeHit = false;
     if (k === 0) {
       const lo = Math.sin(wx * .06 + Math.sin(wy * .1) * 2.2) * .5 + .5, rim = Math.max(0, 1 - (dn[wi] - 1) / .3), w = Math.sin(t * 1.3 + wx * .09 + wy * .05);
-      const L = .035 + .07 * lo + .05 * n + .04 * rim; hsl(150 + n * 28 - rim * 30 + lo * 10, .45, L);
-      ch = L > .115 ? '|' : L > .09 ? (w > 0 ? '/' : '\\') : L > .075 ? (n > .5 ? ',' : '"') : ' ';
+      const L = .035 + .07 * lo + .05 * n + .04 * rim + pal.lb; hsl(pal.h + n * 28 - rim * 30 + lo * 10, pal.s, L);
+      const g = pal.g; ch = L > .115 ? g[0] : L > .09 ? g[1][w > 0 ? 0 : 1] : L > .075 ? g[2][n > .5 ? 0 : 1] : ' ';
       if (n > .9 && L > .09) { big = 1; bc = w > .35 ? '/' : w < -.35 ? '\\' : '|'; }
-      if (dn[wi] < 1.07) { hsl(40, .3, .13 + .08 * n); ch = n > .55 ? ':' : ' '; big = 0; }
-      if (n > .992) { R = 255; G = 170; B = 210; ch = '*'; }
+      if (dn[wi] < pal.sw) { hsl(pal.sh, pal.ss, pal.sl + .08 * n); ch = n > .55 ? ':' : n > .3 && pal.sw > 1.1 ? '.' : ' '; big = 0; }
+      else if (n > pal.fl) { const f = (n * 997 | 0) % 3; R = 255; G = [170, 230, 250][f]; B = [210, 90, 245][f]; ch = f === 1 ? 'o' : '*'; }
     } else {
-      const v = Math.sin(wx * .19 + wy * .33 + t * 1.1) + Math.sin(wx * .07 - wy * .2 + t * .8) + Math.sin(wx * .4 + wy * .1 - t * 1.7) * .5, rp = rip[i];
+      const fx3 = wx - t * pal.flow, v = Math.sin(fx3 * .19 + wy * .33 + t * 1.1) + Math.sin(fx3 * .07 - wy * .2 + t * .8) + Math.sin(wx * .4 + wy * .1 - t * 1.7) * .5, rp = rip[i];
       const sheen = Math.pow(Math.max(0, Math.sin(wx * .045 - wy * .12 + 1.2)), 10) * .16, foam = dn[wi] > .9 ? .05 : 0;
       const cau = k === 1 ? Math.pow(Math.max(0, Math.sin(wx * .5 + Math.sin(wy * .4 + t) * 2 + t * .8) * Math.sin(wy * .6 - t * .6 + wx * .1)), 3) * .06 : 0;
-      const L = Math.max(.02, (k === 2 ? .045 : .065) + .03 * v + sheen + rp * .32 + foam + cau); hsl(200 + v * 22 + rp * 25, .6, L);
+      const L = Math.max(.02, (k === 2 ? .045 : .065) + .03 * v + sheen + rp * .32 + foam + cau); hsl(pal.wh + v * 22 + rp * 25, pal.ws, L);
       ch = rp > .55 ? 'O' : rp > .3 ? 'o' : L > .15 ? '=' : L > .115 ? '~' : L > .09 ? '-' : L > .075 ? '.' : ' ';
       if (dn[wi] > .93) { hsl(178, .5, .2 + .06 * Math.sin(t * 2 + wx * .3)); ch = '~'; }
       if (rp > .4) { big = 1; bc = '~'; }
