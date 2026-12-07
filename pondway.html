@@ -132,6 +132,7 @@ function drawChar(c, x, y, ang, ph, t, jh, sc) {
 const kind = new Uint8Array(WC * WR), dn = new Float32Array(WC * WR), rip = new Float32Array((COLS + 2) * (ROWS + 2));
 let objs = [], obst = [], pads = [], mm = [], pondX = 0, pondY = 0, riverY = () => WR / 2, riverX = () => WC / 2, exits = { n:false, s:false }, portals = [], fadeT = -1e9;
 const visited = new Set(['0,0']);
+let tipAt = 0;
 const where = () => !pondX && !pondY ? 'home pond' : [pondY && `${Math.abs(pondY)} ${pondY < 0 ? 'north' : 'south'}`, pondX && `${Math.abs(pondX)} ${pondX > 0 ? 'east' : 'west'}`].filter(Boolean).join(', ');
 // The home pond (0, 0) keeps the original hand-tuned shape; every other pond is generated from its grid position, so revisiting one rebuilds it identically.
 function buildWorld(px, py) {
@@ -275,7 +276,7 @@ function startGame() {
   for (let y = 2; y < WR - 2; y += 1) for (let x = 2; x < WC - 2; x += 1) { const d = Math.hypot(x - tg[0], y - tg[1]); if (d < best && canStand(C, x, y)) { best = d; P.x = x; P.y = y; } }
   dist = 0; camx = P.x; camy = P.y; zTarget = zoom = 1.6;
   nextRain = performance.now() + 40000 + Math.random() * 40000; rainTarget = 0;
-  populate(); tStart = performance.now(); state = 'play'; note(`${C.name}, the ${C.kind}. ${C.blurb}`, 5000);
+  populate(); tStart = performance.now(); state = 'play'; note(`${C.name}, the ${C.kind}. ${C.blurb}`, 5000); tipAt = tStart + 5200;
 }
 function populate() {
   fish = []; flies = []; ripples = []; bubbles = []; drops = []; wakes = []; got = 0; respawn = 0;
@@ -349,6 +350,7 @@ cv.addEventListener('pointerdown', e => { if (state !== 'play' || !follow || !mo
 cv.addEventListener('wheel', e => { if (state !== 'play') return; e.preventDefault(); zTarget = clamp(zTarget * (e.deltaY < 0 ? 1.12 : .89), ZMIN, 3.4); }, { passive:false });
 
 function update(now, dt, t) {
+  if (tipAt && now > tipAt) { tipAt = 0; note('Pink portals at the ends of the rivers lead to new ponds.', 5000); }
   const has = (...a) => a.some(k => keys.has(k));
   if (P.jump) {
     const J = P.jump, u = (now - J.t0) / (J.d * 1000), uc = Math.min(1, u), e = uc * uc * (3 - 2 * uc); J.u = u;
