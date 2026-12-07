@@ -49,6 +49,8 @@
   <div class="h">dev tools <span>(press ` to close)</span></div>
   <label class="row"><input type="checkbox" id="dev-walk"> walk anywhere (water, rocks, trees)</label>
   <label class="row">move speed <input type="range" id="dev-speed" aria-label="move speed" min="1" max="6" step="0.5" value="1"> <b id="dev-speed-v">1x</b></label>
+  <div class="row">time <button data-tod="day">day</button><button data-tod="dusk">dusk</button><button data-tod="night">night</button></div>
+  <div class="row">next pond <button data-go="-1,0">west</button><button data-go="0,-1">north</button><button data-go="0,1">south</button><button data-go="1,0">east</button></div>
 </div>
 <script>
 const COLS = 200, ROWS = 100, CW = 4.8, CH = 8, XS = CH / CW, KB = 1.25, WC = 300, WR = 150;
@@ -318,6 +320,9 @@ const dev = { walk:false, speed:1 }, devEl = document.getElementById('dev');
 document.getElementById('dev-walk').addEventListener('change', e => { dev.walk = e.target.checked; e.target.blur(); });
 document.getElementById('dev-speed').addEventListener('input', e => { dev.speed = +e.target.value; document.getElementById('dev-speed-v').textContent = `${dev.speed}x`; });
 document.getElementById('dev-speed').addEventListener('change', e => e.target.blur());
+const TOD = { day:.15, dusk:.41, night:.65 };
+devEl.querySelectorAll('[data-tod]').forEach(b => b.addEventListener('click', () => { tStart = performance.now() - (((TOD[b.dataset.tod] - .2) % 1 + 1) % 1) * DAY * 1000; b.blur(); }));
+devEl.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { if (state === 'play') { const [dx, dy] = b.dataset.go.split(',').map(Number); travel(dx, dy); } b.blur(); }));
 const canGo = (x, y) => dev.walk ? x >= 1 && y >= 1 && x < WC - 1 && y < WR - 1 : canStand(C, x, y);
 const SAVE_KEY = 'pondway.settings';
 // Storage can be blocked (private mode, some file:// setups); settings then just don't persist.
