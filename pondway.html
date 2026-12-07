@@ -29,7 +29,7 @@
 <canvas id="c"></canvas>
 <div id="foot">
   <div class="h">@pondway.ascii</div>
-  <div class="row"><span>strides<b id="s-d">0</b></span><span>zoom<b id="s-z">1.0x</b></span><span>sparks<b id="s-sp">0/0</b></span><span>critters<b id="s-cr">0</b></span><span>letters<b id="s-let">0</b></span><span>fps<b id="s-fps">0</b></span></div>
+  <div class="row"><span>strides<b id="s-d">0</b></span><span>zoom<b id="s-z">1.0x</b></span><span>sparks<b id="s-sp">0/0</b></span><span>critters<b id="s-cr">0</b></span><span>letters<b id="s-let">0</b></span><span>ponds<b id="s-pd">1</b></span><span>fps<b id="s-fps">0</b></span></div>
 </div>
 <div id="touch">
   <div id="stick"><div id="knob"></div></div>
@@ -131,6 +131,8 @@ function drawChar(c, x, y, ang, ph, t, jh, sc) {
 // ---------- world ----------
 const kind = new Uint8Array(WC * WR), dn = new Float32Array(WC * WR), rip = new Float32Array((COLS + 2) * (ROWS + 2));
 let objs = [], obst = [], pads = [], mm = [], pondX = 0, pondY = 0, riverY = () => WR / 2, riverX = () => WC / 2, exits = { n:false, s:false }, fadeT = -1e9;
+const visited = new Set(['0,0']);
+const where = () => !pondX && !pondY ? 'home pond' : [pondY && `${Math.abs(pondY)} ${pondY < 0 ? 'north' : 'south'}`, pondX && `${Math.abs(pondX)} ${pondX > 0 ? 'east' : 'west'}`].filter(Boolean).join(', ');
 // The home pond (0, 0) keeps the original hand-tuned shape; every other pond is generated from its grid position, so revisiting one rebuilds it identically.
 function buildWorld(px, py) {
   pondX = px; pondY = py; const n = py ? px * 92821 + py * 68917 + 5 : px; rng = mkRng(n ? n * 104729 + 7 : 7); const sr = mkRng(n * 7919 + 13);
@@ -275,11 +277,11 @@ function populate() {
   spawnSparks();
 }
 function travel(dx, dy) {
-  buildWorld(pondX + dx, pondY + dy);
+  buildWorld(pondX + dx, pondY + dy); visited.add(`${pondX},${pondY}`);
   const ty0 = dy > 0 ? 6 : WR - 7, tx = dx > 0 ? 8 : dx < 0 ? WC - 9 : riverX(ty0), ty = dx ? riverY(tx) : ty0; let best = 1e9;
   for (let y = 2; y < WR - 2; y++) for (let x = 2; x < WC - 2; x++) { const d = Math.hypot(x - tx, y - ty); if (d < best && canStand(C, x, y)) { best = d; P.x = x; P.y = y; } }
   P.vx *= .5; P.vy *= .5; camx = P.x; camy = P.y; populate(); fadeT = performance.now();
-  note(`${dy ? 'A side stream' : 'The river'} carries you on. Waters lead ${['east', 'west', exits.n && 'north', exits.s && 'south'].filter(Boolean).join(', ')}.`, 3200);
+  const at = where(); note(`${at[0].toUpperCase() + at.slice(1)}. Waters lead ${['east', 'west', exits.n && 'north', exits.s && 'south'].filter(Boolean).join(', ')}.`, 3200);
 }
 function spawnDrops(x, y, n) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = 2 + Math.random() * 5; drops.push({ x, y, vx:Math.cos(a) * v, vy:Math.sin(a) * v * .6, z:Math.random(), vz:7 + Math.random() * 6 }); } if (drops.length > 90) drops.splice(0, drops.length - 90); }
 function act(now, aim) {
@@ -549,12 +551,12 @@ function frame(now) {
     ctx.font = fnt(7.2 * gz); const pxv = (P.x - gox) * ks - fx, pyv = (P.y - goy) * ks - fy;
     if (ks > .75) { const ty = Math.max(2, pyv - P.jh * 1.6 * ks - (C.swim ? 6 : 9) * ks); txt(C.name, pxv, ty, C.color); txt('v', pxv, ty + 1.6, C.color); }
     else { ctx.strokeStyle = C.color; ctx.lineWidth = 2; ctx.globalAlpha = .5 + .4 * Math.sin(t * 5); ctx.beginPath(); ctx.arc(pxv * cw, pyv * chh, 12 + 4 * Math.sin(t * 5), 0, 6.283); ctx.stroke(); ctx.globalAlpha = 1; txt(C.name, pxv, pyv - 4, C.color); }
-    drawBokeh(t); drawMini(); hud('pond ' + (pondX + 1) + ' . ' + phaseName + (rainAmt > .3 ? ' . rain' : '') + (soundOn ? '' : ' . muted'), COLS * CW - 14, 20, '#7fe3ff', 'right');
+    drawBokeh(t); drawMini(); hud(where() + ' . ' + phaseName + (rainAmt > .3 ? ' . rain' : '') + (soundOn ? '' : ' . muted'), COLS * CW - 14, 20, '#7fe3ff', 'right');
     const h = now < msgUntil ? msg : (isTouch ? 'stick to move | hop to jump or splash | just hang out' : (follow ? 'cursor steers, click hops, f for keys' : 'wasd / arrows move, f follow cursor') + ' | space action | scroll zoom, m map | r rain | n sound | esc change character'); hud(h, COLS * CW / 2, ROWS * CH - 14, now < msgUntil ? C.color : '#6a667b', 'center');
   }
   if (now - fadeT < 700) { ctx.fillStyle = `rgba(0,0,0,${1 - (now - fadeT) / 700})`; ctx.fillRect(0, 0, COLS * CW, ROWS * CH); }
   document.getElementById('s-d').textContent = Math.round(dist / 4); document.getElementById('s-z').textContent = zoom.toFixed(1) + 'x'; document.getElementById('s-sp').textContent = state === 'play' ? `${got}/${got + sparks.length}` : '0/0';
-  document.getElementById('s-cr').textContent = state === 'play' ? fish.length + flies.length + 1 : 4; document.getElementById('s-let').textContent = letters.toLocaleString(); document.getElementById('s-fps').textContent = Math.round(fpsS);
+  document.getElementById('s-cr').textContent = state === 'play' ? fish.length + flies.length + 1 : 4; document.getElementById('s-let').textContent = letters.toLocaleString(); document.getElementById('s-pd').textContent = visited.size; document.getElementById('s-fps').textContent = Math.round(fpsS);
   requestAnimationFrame(frame);
 }
 buildWorld(0, 0); requestAnimationFrame(frame);
