@@ -147,11 +147,49 @@ const kind = new Uint8Array(WC * WR), dn = new Float32Array(WC * WR), rip = new 
 let objs = [], obst = [], pads = [], mm = [], pondX = 0, pondY = 0, riverY = () => WR / 2, riverX = () => WC / 2, exits = { n:false, s:false }, portals = [], fadeT = -1e9;
 const visited = new Set(['0,0']);
 let tipAt = 0;
-const where = () => !pondX && !pondY ? 'home pond' : [pondY && `${Math.abs(pondY)} ${pondY < 0 ? 'north' : 'south'}`, pondX && `${Math.abs(pondX)} ${pondX > 0 ? 'east' : 'west'}`].filter(Boolean).join(', ');
-const BIOMES = ['pond'];
+const where = () => !pondX && !pondY ? 'home pond' : biome + ', ' + [pondY && `${Math.abs(pondY)} ${pondY < 0 ? 'north' : 'south'}`, pondX && `${Math.abs(pondX)} ${pondX > 0 ? 'east' : 'west'}`].filter(Boolean).join(', ');
+const BIOMES = ['pond', 'river', 'lake', 'marsh', 'meadow'];
 let biome = 'pond';
-function layout(b, S, sr) {
-  return { pond:true, rw:4, pools:false, shape:(x, y, d) => d };
+function layout(b, S, sr, home) {
+  const L = { pond:b === 'pond' || b === 'lake', rw:4, pools:true, shallow:false, noise:null, braid:null }, arms = [], blobs = [], isles = [], bars = [];
+  const r = (a, z) => a + sr() * (z - a);
+  // A dead-end creek: a channel that leaves the main river and narrows to nothing.
+  const addArm = w => { const x0 = r(70, WC - 70), a = r(.5, 1.2), ud = sr() < .5 ? -1 : 1, lr = sr() < .5 ? -1 : 1; arms.push({ x0, y0:riverY(x0), ux:Math.cos(a) * lr, uy:Math.sin(a) * ud, len:r(22, 40), w }); };
+  const addIsle = (x, y, rx, ry) => isles.push({ x, y, rx:rx * XS, ry });
+  if (b === 'river') {
+    L.rw = r(8, 11); const A = r(10, 20), f1 = r(.018, .03), f2 = r(.05, .08), q1 = r(0, 6.28), q2 = r(0, 6.28);
+    riverY = x => S.cy + Math.sin(x * f1 + q1) * A + Math.sin(x * f2 + q2) * 3;
+    const sep = r(14, 22) * (sr() < .5 ? -1 : 1), f3 = r(.02, .035), q3 = r(0, 6.28), bw = L.rw * .55;
+    L.braid = (x, y) => Math.abs(y - riverY(x) - sep * Math.max(0, Math.sin(x * f3 + q3))) / bw;
+    for (let k = 0, n = 2 + (sr() * 2 | 0); k < n; k++) { const x = 50 + (k + r(.2, .8)) * (WC - 100) / n; addIsle(x, riverY(x), r(7, 13), r(2, 3)); }
+    for (let k = 0, n = 1 + (sr() * 2 | 0); k < n; k++) bars.push(70 + (k + r(.2, .8)) * (WC - 140) / n);
+    for (let k = 0, n = 1 + (sr() * 2 | 0); k < n; k++) addArm(r(3.5, 5));
+  } else if (b === 'lake') {
+    S.cx = WC / 2 + r(-8, 8); S.cy = WR / 2 + r(-3, 3); const w = 1 + S.a2 + S.a3 + S.a5;
+    S.rx = (WC / 2 - 16 - Math.abs(S.cx - WC / 2)) / w; S.ry = (WR / 2 - 9 - Math.abs(S.cy - WR / 2)) / w;
+    for (let k = 0, n = 3 + (sr() * 3 | 0); k < n; k++) { const a = r(0, 6.28), d = r(.15, .55); addIsle(S.cx + Math.cos(a) * d * S.rx, S.cy + Math.sin(a) * d * S.ry, r(4, 10), r(3, 6)); }
+  } else if (b === 'marsh') {
+    L.rw = 3; L.shallow = true; const a = r(0, 6.28), c = r(0, 6.28), e = r(0, 6.28);
+    L.noise = (x, y) => Math.sin(x * .06 + a) * Math.sin(y * .13 + c) + .7 * Math.sin(x * .023 + y * .04 + e);
+    for (let k = 0, n = 12 + (sr() * 7 | 0); k < n; k++) blobs.push({ x:r(15, WC - 15), y:r(10, WR - 10), r:r(4, 9) });
+    for (let k = 0, n = 2 + (sr() * 2 | 0); k < n; k++) addArm(r(2.5, 3.5));
+  } else if (b === 'meadow') {
+    L.rw = 2.6; L.shallow = true;
+    for (let k = 0, n = 2 + (sr() * 2 | 0); k < n; k++) blobs.push({ x:r(30, WC - 30), y:r(20, WR - 20), r:r(4, 7) });
+    for (let k = 0, n = 1 + (sr() * 2 | 0); k < n; k++) addArm(r(1.8, 2.4));
+  } else if (!home && sr() < .7) addArm(r(2.5, 3.5));
+  L.pools = !!(arms.length || b !== 'pond');
+  L.shape = (x, y, d) => {
+    for (const m of arms) { const px = (x - m.x0) / XS, py = y - m.y0, t = Math.max(0, Math.min(1, (px * m.ux + py * m.uy) / m.len)); d = Math.min(d, Math.hypot(px - m.ux * m.len * t, py - m.uy * m.len * t) / (m.w * (1 - .65 * t))); }
+    if (L.braid) d = Math.min(d, L.braid(x, y));
+    if (L.shallow) d = Math.max(d, .62);
+    for (const o of blobs) d = Math.min(d, Math.hypot((x - o.x) / XS, y - o.y) / o.r);
+    if (L.noise) d = Math.min(d, Math.max(.62, 1.7 - L.noise(x, y)));
+    for (const o of isles) { const q = Math.hypot((x - o.x) / o.rx, (y - o.y) / o.ry); if (q < 1.35) d = Math.max(d, q < 1 ? 1.45 - .45 * q : 1 - (q - 1) * 1.2); }
+    for (const bx of bars) if (Math.abs(x - bx) < 4 && d < .9) d = Math.max(d, .7);
+    return d;
+  };
+  return L;
 }
 // The home pond (0, 0) keeps the original hand-tuned shape; every other pond is generated from its grid position, so revisiting one rebuilds it identically.
 function buildWorld(px, py) {
@@ -167,14 +205,14 @@ function buildWorld(px, py) {
   const mb = 3 + sr() * 4, mg = .04 + sr() * .03, mq = sr() * 6.28;
   riverX = y => S.cx + Math.sin(y * mg + mq) * mb * XS * Math.min(1, Math.abs(y - S.cy) / 20);
   biome = n ? BIOMES[mkRng(px * 7349 + py * 15731 + 3)() * BIOMES.length | 0] : 'pond';
-  const L = layout(biome, S, sr);
+  const L = layout(biome, S, sr, !n);
   // Every non-pond layout gets a deep pool at each river mouth, so any animal can arrive through any portal.
   const mouths = [[WC - 6, riverY(WC - 6)], [5, riverY(5)]]; if (exits.n) mouths.push([riverX(4), 4]); if (exits.s) mouths.push([riverX(WR - 5), WR - 5]);
   for (let y = 0; y < WR; y++) for (let x = 0; x < WC; x++) {
     const dx = (x - S.cx + .5) / S.rx, dy = (y - S.cy + .5) / S.ry, th = Math.atan2(dy, dx), i = y * WC + x;
     const dp = L.pond ? Math.hypot(dx, dy) / (1 + S.a2 * Math.sin(2 * th + S.p2) + S.a3 * Math.sin(3 * th + S.p3) + S.a5 * Math.sin(5 * th + S.p5)) : 9;
     const dr = Math.abs(y + .5 - riverY(x + .5)) / L.rw;
-    const dv = (exits.n && y < S.cy) || (exits.s && y > S.cy) ? Math.abs(x + .5 - riverX(y + .5)) / (L.rw * XS) : 9;
+    const dv = (exits.n && y < S.cy) || (exits.s && y > S.cy) ? Math.abs(x + .5 - riverX(y + .5)) / (Math.min(L.rw, 5) * XS) : 9;
     let d = L.shape(x + .5, y + .5, Math.min(dp, dr, dv));
     if (L.pools) for (const [mx, my] of mouths) d = Math.min(d, Math.hypot((x + .5 - mx) / XS, y + .5 - my) / 7);
     dn[i] = d; kind[i] = d < .58 ? 2 : d < 1 ? 1 : 0;
