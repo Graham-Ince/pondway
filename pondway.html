@@ -23,6 +23,12 @@
   #foot .h { color:#e8e6f0; margin-bottom:.4rem; }
   #foot .row { display:flex; gap:2rem; flex-wrap:wrap; }
   #foot b { color:#d6d3e6; font-weight:normal; margin-left:.5rem; }
+  #dev { position:fixed; top:12px; right:12px; z-index:10; display:flex; flex-direction:column; gap:8px; min-width:230px; padding:10px 12px; font-size:13px; color:#d6d3e6; background:rgba(10,10,16,.9); border:1px solid #ff5ad2; border-radius:6px; }
+  #dev[hidden] { display:none; }
+  #dev .h { color:#ff7ad9; }
+  #dev .h span { color:#6a667b; }
+  #dev .row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  #dev button { font:12px "Courier New", monospace; color:#d6d3e6; background:#1a1a26; border:1px solid #444; border-radius:4px; padding:3px 8px; cursor:pointer; }
 </style>
 </head>
 <body>
@@ -38,6 +44,14 @@
     <div class="row"><button data-k="r">rain</button><button data-k="n">snd</button><button data-k="Escape">back</button></div>
     <button id="act" data-k=" ">hop</button>
   </div>
+</div>
+<div id="dev" hidden>
+  <div class="h">dev tools <span>(press ` to close)</span></div>
+  <label class="row"><input type="checkbox" id="dev-walk"> walk anywhere (water, rocks, trees)</label>
+  <label class="row">move speed <input type="range" id="dev-speed" aria-label="move speed" min="1" max="6" step="0.5" value="1"> <b id="dev-speed-v">1x</b></label>
+  <div class="row">time <button data-tod="day">day</button><button data-tod="dusk">dusk</button><button data-tod="night">night</button></div>
+  <div class="row">next pond <button data-go="-1,0">west</button><button data-go="0,-1">north</button><button data-go="0,1">south</button><button data-go="1,0">east</button></div>
+  <div>shift+click the map to teleport</div>
 </div>
 <script>
 const COLS = 200, ROWS = 100, CW = 4.8, CH = 8, XS = CH / CW, KB = 1.25, WC = 300, WR = 150;
@@ -297,12 +311,27 @@ function act(now, aim) {
   if (!C.jump) { for (let k = 0; k < 3; k++) addRipple(P.x, P.y, 1.1, now + k * 260); plop(); note('Splash!', 1000); return; }
   const a = aim ?? (Math.hypot(P.vx, P.vy) > 1 ? Math.atan2(P.vy, P.vx) : P.ang);
   for (let d = C.jump; d >= 3; d -= 1) { const x = P.x + Math.cos(a) * d * XS, y = P.y + Math.sin(a) * d;
-    if (canStand(C, x, y)) { P.jump = { x0:P.x, y0:P.y, x1:x, y1:y, t0:now, u:0, d:C.swim ? (C.name === 'Big Fish' ? .85 : .6) : .5 }; P.ang = a;
+    if (canGo(x, y)) { P.jump = { x0:P.x, y0:P.y, x1:x, y1:y, t0:now, u:0, d:C.swim ? (C.name === 'Big Fish' ? .85 : .6) : .5 }; P.ang = a;
       if (C.swim) { const hd = C.name === 'Big Fish' ? 5.5 : 2.5, hxp = P.x + Math.cos(a) * hd * C.sc * XS, hyp = P.y + Math.sin(a) * hd * C.sc; spawnDrops(hxp, hyp, 18); addRipple(hxp, hyp, 1.2, now); addRipple(hxp, hyp, .7, now + 180); plop(1.2); } return; } }
   note('No landing there.', 900);
 }
 addEventListener('pointerdown', audioInit);
 addEventListener('keydown', onKey);
+const dev = { walk:false, speed:1 }, devEl = document.getElementById('dev');
+document.getElementById('dev-walk').addEventListener('change', e => { dev.walk = e.target.checked; e.target.blur(); });
+document.getElementById('dev-speed').addEventListener('input', e => { dev.speed = +e.target.value; document.getElementById('dev-speed-v').textContent = `${dev.speed}x`; });
+document.getElementById('dev-speed').addEventListener('change', e => e.target.blur());
+const TOD = { day:.15, dusk:.41, night:.65 };
+devEl.querySelectorAll('[data-tod]').forEach(b => b.addEventListener('click', () => { tStart = performance.now() - (((TOD[b.dataset.tod] - .2) % 1 + 1) % 1) * DAY * 1000; b.blur(); }));
+devEl.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { if (state === 'play') { const [dx, dy] = b.dataset.go.split(',').map(Number); travel(dx, dy); } b.blur(); }));
+cv.addEventListener('pointerdown', e => {
+  if (state !== 'play' || devEl.hidden || !e.shiftKey) return;
+  const r = cv.getBoundingClientRect(), tx = ((e.clientX - r.left) / r.width * COLS * CW / cw + fx) / ks + gox, ty = ((e.clientY - r.top) / r.height * ROWS * CH / chh + fy) / ks + goy;
+  let best = dev.walk && canGo(tx, ty) ? 0 : 1e9, bx = tx, by = ty;
+  if (best) for (let y = Math.max(1, ty - 20 | 0); y < Math.min(WR - 1, ty + 20); y++) for (let x = Math.max(1, tx - 34 | 0); x < Math.min(WC - 1, tx + 34); x++) { const d = Math.hypot((x - tx) / XS, y - ty); if (d < best && canStand(C, x, y)) { best = d; bx = x; by = y; } }
+  if (best < 1e9) { P.x = bx; P.y = by; P.vx = P.vy = 0; P.jump = null; }
+});
+const canGo = (x, y) => dev.walk ? x >= 1 && y >= 1 && x < WC - 1 && y < WR - 1 : canStand(C, x, y);
 const SAVE_KEY = 'pondway.settings';
 // Storage can be blocked (private mode, some file:// setups); settings then just don't persist.
 function saveSettings() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ follow, soundOn })); } catch (e) { if (!(e instanceof DOMException)) throw e; } }
@@ -310,6 +339,7 @@ try { const saved = JSON.parse(localStorage.getItem(SAVE_KEY)); if (saved) { fol
 cv.style.cursor = follow ? 'crosshair' : '';
 function onKey(e) {
   const k = e.key.toLowerCase(); audioInit();
+  if (k === '`') { devEl.hidden = !devEl.hidden; return; }
   if (k === 'n') { soundOn = !soundOn; saveSettings(); if (AC) master.gain.setTargetAtTime(soundOn ? .55 : 0, AC.currentTime, .1); if (state === 'play') note(soundOn ? 'Sound on.' : 'Sound off.', 1000); return; }
   if (state === 'select') {
     if (k === 'arrowleft' || k === 'a') sel = (sel + 3) % 4; else if (k === 'arrowright' || k === 'd') sel = (sel + 1) % 4;
@@ -346,7 +376,7 @@ addEventListener('keyup', e => keys.delete(e.key.toLowerCase())); addEventListen
 cv.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; const r = cv.getBoundingClientRect(); mouse = { x:(e.clientX - r.left) / r.width * COLS * CW, y:(e.clientY - r.top) / r.height * ROWS * CH }; });
 cv.addEventListener('pointerleave', () => { mouse = null; });
 const cursorDelta = () => [((mouse.x / cw + fx) / ks + gox - P.x) / XS, (mouse.y / chh + fy) / ks + goy - P.y];
-cv.addEventListener('pointerdown', e => { if (state !== 'play' || !follow || !mouse || e.pointerType !== 'mouse' || e.button !== 0) return; const [dx, dy] = cursorDelta(); act(performance.now(), Math.atan2(dy, dx)); });
+cv.addEventListener('pointerdown', e => { if (state !== 'play' || !follow || !mouse || e.shiftKey || e.pointerType !== 'mouse' || e.button !== 0) return; const [dx, dy] = cursorDelta(); act(performance.now(), Math.atan2(dy, dx)); });
 cv.addEventListener('wheel', e => { if (state !== 'play') return; e.preventDefault(); zTarget = clamp(zTarget * (e.deltaY < 0 ? 1.12 : .89), ZMIN, 3.4); }, { passive:false });
 
 function update(now, dt, t) {
@@ -366,9 +396,9 @@ function update(now, dt, t) {
       if (d > 1.2) { const s = Math.min(1, (d - 1.2) / 6) / d; ix = dx * s; iy = dy * s; }
     }
     const m = Math.hypot(ix, iy); if (m > 1) { ix /= m; iy /= m; }
-    const k = 1 - Math.exp(-dt * (m ? 6 : 5)); P.vx += (ix * C.speed - P.vx) * k; P.vy += (iy * C.speed - P.vy) * k;
+    const k = 1 - Math.exp(-dt * (m ? 6 : 5)); P.vx += (ix * C.speed * dev.speed - P.vx) * k; P.vy += (iy * C.speed * dev.speed - P.vy) * k;
     const nx = P.x + P.vx * dt * XS, ny = P.y + P.vy * dt;
-    if (canStand(C, nx, P.y)) P.x = nx; else P.vx = 0; if (canStand(C, P.x, ny)) P.y = ny; else P.vy = 0;
+    if (canGo(nx, P.y)) P.x = nx; else P.vx = 0; if (canGo(P.x, ny)) P.y = ny; else P.vy = 0;
     const sp = Math.hypot(P.vx, P.vy);
     if (sp > .8) { let d = Math.atan2(P.vy, P.vx) - P.ang; d = Math.atan2(Math.sin(d), Math.cos(d)); P.ang += d * (1 - Math.exp(-dt * 9)); }
     P.ph += sp * dt * .22; dist += sp * dt; emitD += sp * dt; P.jh = 0;

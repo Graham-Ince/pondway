@@ -46,6 +46,7 @@ After the first download the game works offline. Open `pondway.html` again any t
 | `R` | Start or stop the rain |
 | `N` | Sound on or off |
 | `Esc` | Back to character select |
+| `` ` `` (backtick) | Open or close the dev tools |
 
 On the character select screen, use the left and right arrows (or `A` / `D`) and press `Enter` or `Space`, or press `1` to `4` to pick directly.
 
@@ -73,6 +74,16 @@ On a phone or tablet the game shows a joystick and buttons instead. Tap a charac
 Mouse steering and sound settings are remembered between visits.
 
 There's no score to beat and no way to lose.
+
+## Dev tools
+
+Press `` ` `` (backtick) during play to open a small panel in the top right:
+
+- **Walk anywhere** lets any character cross water, rocks and trees.
+- **Move speed** runs from 1x to 6x.
+- **Time** jumps straight to day, dusk or night.
+- **Next pond** travels west, north, south or east without finding a portal.
+- **Shift+click** the map to teleport there (to the nearest spot your character can stand, unless walk anywhere is on).
 
 ## Development
 
