@@ -51,6 +51,7 @@
   <label class="row">move speed <input type="range" id="dev-speed" aria-label="move speed" min="1" max="6" step="0.5" value="1"> <b id="dev-speed-v">1x</b></label>
   <div class="row">time <button data-tod="day">day</button><button data-tod="dusk">dusk</button><button data-tod="night">night</button></div>
   <div class="row">next pond <button data-go="-1,0">west</button><button data-go="0,-1">north</button><button data-go="0,1">south</button><button data-go="1,0">east</button></div>
+  <div>shift+click the map to teleport</div>
 </div>
 <script>
 const COLS = 200, ROWS = 100, CW = 4.8, CH = 8, XS = CH / CW, KB = 1.25, WC = 300, WR = 150;
@@ -323,6 +324,13 @@ document.getElementById('dev-speed').addEventListener('change', e => e.target.bl
 const TOD = { day:.15, dusk:.41, night:.65 };
 devEl.querySelectorAll('[data-tod]').forEach(b => b.addEventListener('click', () => { tStart = performance.now() - (((TOD[b.dataset.tod] - .2) % 1 + 1) % 1) * DAY * 1000; b.blur(); }));
 devEl.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { if (state === 'play') { const [dx, dy] = b.dataset.go.split(',').map(Number); travel(dx, dy); } b.blur(); }));
+cv.addEventListener('pointerdown', e => {
+  if (state !== 'play' || devEl.hidden || !e.shiftKey) return;
+  const r = cv.getBoundingClientRect(), tx = ((e.clientX - r.left) / r.width * COLS * CW / cw + fx) / ks + gox, ty = ((e.clientY - r.top) / r.height * ROWS * CH / chh + fy) / ks + goy;
+  let best = dev.walk && canGo(tx, ty) ? 0 : 1e9, bx = tx, by = ty;
+  if (best) for (let y = Math.max(1, ty - 20 | 0); y < Math.min(WR - 1, ty + 20); y++) for (let x = Math.max(1, tx - 34 | 0); x < Math.min(WC - 1, tx + 34); x++) { const d = Math.hypot((x - tx) / XS, y - ty); if (d < best && canStand(C, x, y)) { best = d; bx = x; by = y; } }
+  if (best < 1e9) { P.x = bx; P.y = by; P.vx = P.vy = 0; P.jump = null; }
+});
 const canGo = (x, y) => dev.walk ? x >= 1 && y >= 1 && x < WC - 1 && y < WR - 1 : canStand(C, x, y);
 const SAVE_KEY = 'pondway.settings';
 // Storage can be blocked (private mode, some file:// setups); settings then just don't persist.
@@ -368,7 +376,7 @@ addEventListener('keyup', e => keys.delete(e.key.toLowerCase())); addEventListen
 cv.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; const r = cv.getBoundingClientRect(); mouse = { x:(e.clientX - r.left) / r.width * COLS * CW, y:(e.clientY - r.top) / r.height * ROWS * CH }; });
 cv.addEventListener('pointerleave', () => { mouse = null; });
 const cursorDelta = () => [((mouse.x / cw + fx) / ks + gox - P.x) / XS, (mouse.y / chh + fy) / ks + goy - P.y];
-cv.addEventListener('pointerdown', e => { if (state !== 'play' || !follow || !mouse || e.pointerType !== 'mouse' || e.button !== 0) return; const [dx, dy] = cursorDelta(); act(performance.now(), Math.atan2(dy, dx)); });
+cv.addEventListener('pointerdown', e => { if (state !== 'play' || !follow || !mouse || e.shiftKey || e.pointerType !== 'mouse' || e.button !== 0) return; const [dx, dy] = cursorDelta(); act(performance.now(), Math.atan2(dy, dx)); });
 cv.addEventListener('wheel', e => { if (state !== 'play') return; e.preventDefault(); zTarget = clamp(zTarget * (e.deltaY < 0 ? 1.12 : .89), ZMIN, 3.4); }, { passive:false });
 
 function update(now, dt, t) {
