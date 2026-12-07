@@ -130,8 +130,9 @@ function drawChar(c, x, y, ang, ph, t, jh, sc) {
 
 // ---------- world ----------
 const kind = new Uint8Array(WC * WR), dn = new Float32Array(WC * WR), rip = new Float32Array((COLS + 2) * (ROWS + 2));
-let objs = [], obst = [], pads = [], mm = [], pondX = 0, pondY = 0, riverY = () => WR / 2, riverX = () => WC / 2, exits = { n:false, s:false }, fadeT = -1e9;
+let objs = [], obst = [], pads = [], mm = [], pondX = 0, pondY = 0, riverY = () => WR / 2, riverX = () => WC / 2, exits = { n:false, s:false }, portals = [], fadeT = -1e9;
 const visited = new Set(['0,0']);
+let tipAt = 0;
 const where = () => !pondX && !pondY ? 'home pond' : [pondY && `${Math.abs(pondY)} ${pondY < 0 ? 'north' : 'south'}`, pondX && `${Math.abs(pondX)} ${pondX > 0 ? 'east' : 'west'}`].filter(Boolean).join(', ');
 // The home pond (0, 0) keeps the original hand-tuned shape; every other pond is generated from its grid position, so revisiting one rebuilds it identically.
 function buildWorld(px, py) {
@@ -180,6 +181,13 @@ function buildWorld(px, py) {
       sx.strokeStyle = '#ece9a8'; sx.lineWidth = .45; sx.stroke(); sx.lineWidth = .18; sx.strokeStyle = 'rgba(236,233,170,.8)';
       for (let q = 0; q < 9; q++) { const an = .55 + q * (6.28 - 1.1) / 8; sx.beginPath(); sx.moveTo(0, 0); sx.lineTo(Math.cos(an) * r * .95, Math.sin(an) * r * .95); sx.stroke(); }
       if (fl) { for (let q = 0; q < 6; q++) { sx.save(); sx.rotate(q * 1.047); E(.7, 0, .75, .34, '#fff3f0'); sx.restore(); } E(0, 0, .4, .4, '#ffe27a'); } sx.restore(); } }); }
+  portals = [{ x:WC - 6, y:riverY(WC - 6), dx:1, dy:0, label:'east >>' }, { x:5, y:riverY(5), dx:-1, dy:0, label:'<< west' }];
+  if (exits.n) portals.push({ x:riverX(4), y:4, dx:0, dy:-1, label:'^ north ^' });
+  if (exits.s) portals.push({ x:riverX(WR - 5), y:WR - 5, dx:0, dy:1, label:'v south v' });
+  for (const p of portals) { p.rx = p.dx ? 2.6 : 9; p.ry = p.dx ? 9 : 2.6;
+    objs.push({ x:p.x, y:p.y, k:p.y + p.ry, draw(t) { const pu = .5 + .5 * Math.sin(t * 2.4); sx.save(); sx.translate(p.x, p.y); sx.scale(XS, 1);
+      sx.beginPath(); sx.ellipse(0, 0, p.rx, p.ry, 0, 0, 6.2832); sx.fillStyle = `rgba(255,70,200,${.32 + .2 * pu})`; sx.fill(); sx.lineWidth = 1.8; sx.strokeStyle = '#ff5ad2'; sx.stroke();
+      sx.beginPath(); sx.ellipse(0, 0, p.rx * .62, p.ry * .62, 0, 0, 6.2832); sx.lineWidth = .8; sx.strokeStyle = `rgba(255,200,245,${.6 + .4 * pu})`; sx.stroke(); sx.restore(); } }); }
   mm = []; for (let my = 0; my < 20; my++) for (let mx = 0; mx < 40; mx++) { const k = kind[((my + .5) * WR / 20 | 0) * WC + ((mx + .5) * WC / 40 | 0)]; mm.push(k === 2 ? ['~', '#2a5f9a'] : k === 1 ? ['-', '#3f8fb0'] : ['.', '#2f6b4f']); }
 }
 const onPad = (x, y) => pads.some(p => Math.hypot((x - p.x) * .6, y - p.y) < p.r * .9);
@@ -268,7 +276,7 @@ function startGame() {
   for (let y = 2; y < WR - 2; y += 1) for (let x = 2; x < WC - 2; x += 1) { const d = Math.hypot(x - tg[0], y - tg[1]); if (d < best && canStand(C, x, y)) { best = d; P.x = x; P.y = y; } }
   dist = 0; camx = P.x; camy = P.y; zTarget = zoom = 1.6;
   nextRain = performance.now() + 40000 + Math.random() * 40000; rainTarget = 0;
-  populate(); tStart = performance.now(); state = 'play'; note(`${C.name}, the ${C.kind}. ${C.blurb}`, 5000);
+  populate(); tStart = performance.now(); state = 'play'; note(`${C.name}, the ${C.kind}. ${C.blurb}`, 5000); tipAt = tStart + 5200;
 }
 function populate() {
   fish = []; flies = []; ripples = []; bubbles = []; drops = []; wakes = []; got = 0; respawn = 0;
@@ -278,7 +286,7 @@ function populate() {
 }
 function travel(dx, dy) {
   buildWorld(pondX + dx, pondY + dy); visited.add(`${pondX},${pondY}`);
-  const ty0 = dy > 0 ? 6 : WR - 7, tx = dx > 0 ? 8 : dx < 0 ? WC - 9 : riverX(ty0), ty = dx ? riverY(tx) : ty0; let best = 1e9;
+  const ty0 = dy > 0 ? 13 : WR - 14, tx = dx > 0 ? 16 : dx < 0 ? WC - 17 : riverX(ty0), ty = dx ? riverY(tx) : ty0; let best = 1e9;
   for (let y = 2; y < WR - 2; y++) for (let x = 2; x < WC - 2; x++) { const d = Math.hypot(x - tx, y - ty); if (d < best && canStand(C, x, y)) { best = d; P.x = x; P.y = y; } }
   P.vx *= .5; P.vy *= .5; camx = P.x; camy = P.y; populate(); fadeT = performance.now();
   const at = where(); note(`${at[0].toUpperCase() + at.slice(1)}. Waters lead ${['east', 'west', exits.n && 'north', exits.s && 'south'].filter(Boolean).join(', ')}.`, 3200);
@@ -342,6 +350,7 @@ cv.addEventListener('pointerdown', e => { if (state !== 'play' || !follow || !mo
 cv.addEventListener('wheel', e => { if (state !== 'play') return; e.preventDefault(); zTarget = clamp(zTarget * (e.deltaY < 0 ? 1.12 : .89), ZMIN, 3.4); }, { passive:false });
 
 function update(now, dt, t) {
+  if (tipAt && now > tipAt) { tipAt = 0; note('Pink portals at the ends of the rivers lead to new ponds.', 5000); }
   const has = (...a) => a.some(k => keys.has(k));
   if (P.jump) {
     const J = P.jump, u = (now - J.t0) / (J.d * 1000), uc = Math.min(1, u), e = uc * uc * (3 - 2 * uc); J.u = u;
@@ -372,9 +381,8 @@ function update(now, dt, t) {
     if (kind[(P.y | 0) * WC + (P.x | 0)] > 0 && (emitD > 2.6 || (sp < .8 && now > emitT + 1800 && C.swim))) { addRipple(P.x, P.y, sp > .8 ? .55 : .3, now, 2.2); emitD = 0; emitT = now; }
   }
   if (!P.jump) {
-    const onH = Math.abs(P.y - riverY(P.x)) < 9, onV = Math.abs(P.x - riverX(P.y)) < 9 * XS;
-    const ex = P.x > WC - 4 && onH ? [1, 0] : P.x < 3 && onH ? [-1, 0] : P.y < 3 && exits.n && onV ? [0, -1] : P.y > WR - 4 && exits.s && onV ? [0, 1] : null;
-    if (ex) travel(ex[0], ex[1]);
+    const pt = portals.find(p => ((P.x - p.x) / (p.rx * XS)) ** 2 + ((P.y - p.y) / p.ry) ** 2 < 1.6);
+    if (pt) travel(pt.dx, pt.dy);
   }
   if (C.swim && !P.jump && Math.hypot(P.vx, P.vy) > 1 && t > bubT + .16) { bubT = t; bubbles.push({ x:P.x - Math.cos(P.ang) * 2.5 * XS * C.sc + (Math.random() - .5) * 2, y:P.y - Math.sin(P.ang) * 2.5 * C.sc + (Math.random() - .5), t }); if (bubbles.length > 40) bubbles.shift(); }
   for (let i = wakes.length - 1; i >= 0; i--) { const w = wakes[i]; if (now - w.t > 1800) { wakes.splice(i, 1); continue; } const f = Math.exp(-dt * 1.2); w.vx *= f; w.vy *= f; w.x += w.vx * dt; w.y += w.vy * dt; }
@@ -520,6 +528,7 @@ function drawMini() {
   mm.forEach((c, i) => { ctx.fillStyle = c[1]; ctx.fillText(c[0], X + (i % 40) * mw + mw / 2, Y + (i / 40 | 0) * mh + mh / 2); });
   ctx.fillStyle = '#ffd45e'; for (const q of sparks) ctx.fillText('*', X + q.x / WC * 40 * mw, Y + q.y / WR * 20 * mh + mh / 2);
   ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1; ctx.strokeRect(X + gox / WC * 40 * mw, Y + goy / WR * 20 * mh, VW / WC * 40 * mw, VH / WR * 20 * mh);
+  ctx.fillStyle = '#ff5ad2'; for (const p of portals) ctx.fillText('O', X + p.x / WC * 40 * mw, Y + p.y / WR * 20 * mh + mh / 2);
   ctx.fillStyle = C.color; ctx.font = fnt(12); ctx.fillText('@', X + P.x / WC * 40 * mw, Y + P.y / WR * 20 * mh + mh / 2);
 }
 function frame(now) {
@@ -546,11 +555,12 @@ function frame(now) {
   } else {
     const tt = (now - tStart) / 1000; sky(tt); update(now, dt, tt); weather(now, dt); ambience(now, tt); camera(dt); drawScene(tt);
     const glow = NIGHT > .05 ? flies.map((f, i) => ({ x:f.x, y:f.y - 3, r:1.6, a:.9 * NIGHT * (.4 + .6 * Math.max(0, Math.sin(tt * 2.3 + i * 1.7))), c:[170, 255, 90] })) : [];
-    world(tt, 1, now, sparks.map(q => ({ x:q.x, y:q.y, r:3.6, a:.65, c:[230, 150, 40], ring:true })).concat([{ x:P.x, y:P.y, r:4.2 + 2 * NIGHT, a:.34 + .25 * NIGHT, c:C.rgb }], glow));
+    world(tt, 1, now, sparks.map(q => ({ x:q.x, y:q.y, r:3.6, a:.65, c:[230, 150, 40], ring:true })).concat([{ x:P.x, y:P.y, r:4.2 + 2 * NIGHT, a:.34 + .25 * NIGHT, c:C.rgb }], glow, portals.map(p => ({ x:p.x, y:p.y, r:7, a:.7, c:[255, 80, 200], ring:true }))));
     drawRain(dt);
     ctx.font = fnt(7.2 * gz); const pxv = (P.x - gox) * ks - fx, pyv = (P.y - goy) * ks - fy;
     if (ks > .75) { const ty = Math.max(2, pyv - P.jh * 1.6 * ks - (C.swim ? 6 : 9) * ks); txt(C.name, pxv, ty, C.color); txt('v', pxv, ty + 1.6, C.color); }
     else { ctx.strokeStyle = C.color; ctx.lineWidth = 2; ctx.globalAlpha = .5 + .4 * Math.sin(t * 5); ctx.beginPath(); ctx.arc(pxv * cw, pyv * chh, 12 + 4 * Math.sin(t * 5), 0, 6.283); ctx.stroke(); ctx.globalAlpha = 1; txt(C.name, pxv, pyv - 4, C.color); }
+    for (const p of portals) { const vx = (p.x - gox) * ks - fx, vy = (p.y - goy) * ks - fy, ly = p.dy < 0 ? vy + (p.ry + 2) * ks : vy - (p.ry + 2) * ks; if (vx > -6 && vx < VC + 6 && ly > 0 && ly < VR) txt(p.label, vx, ly, '#ff7ad9'); }
     drawBokeh(t); drawMini(); hud(where() + ' . ' + phaseName + (rainAmt > .3 ? ' . rain' : '') + (soundOn ? '' : ' . muted'), COLS * CW - 14, 20, '#7fe3ff', 'right');
     const h = now < msgUntil ? msg : (isTouch ? 'stick to move | hop to jump or splash | just hang out' : (follow ? 'cursor steers, click hops, f for keys' : 'wasd / arrows move, f follow cursor') + ' | space action | scroll zoom, m map | r rain | n sound | esc change character'); hud(h, COLS * CW / 2, ROWS * CH - 14, now < msgUntil ? C.color : '#6a667b', 'center');
   }

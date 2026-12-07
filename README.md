@@ -62,7 +62,7 @@ On a phone or tablet the game shows a joystick and buttons instead. Tap a charac
 
 ## What's in the pond
 
-- Endless ponds. Follow the river east or west, or a side stream north or south, to reach a new, randomly shaped pond. Every way back leads to the same pond you left. The top right shows where you are relative to home, and the footer counts ponds visited.
+- Endless ponds. Glowing pink portals sit where the river leaves the pond (east and west, plus north or south when a side stream exists). Step into one to reach a new, randomly shaped pond. The minimap marks portals with a pink O. Every way back leads to the same pond you left. The top right shows where you are relative to home, and the footer counts ponds visited.
 - Sparks to collect. Find them all and the pond glows before a new set appears.
 - A day and night cycle.
 - Rain that comes and goes on its own, or on demand with `R`.
