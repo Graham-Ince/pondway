@@ -67,12 +67,14 @@ You can swap animals at any time. The new one appears at the nearest spot it can
 ## What's in the pond
 
 - Endless areas. Glowing pink portals sit where the water leaves each area (east and west, plus north or south when a side stream exists). Step into one to reach a new, randomly generated area.
-- Five kinds of area, each with its own layout, colours and plants:
-  - **Pond**: the classic round pond.
+- Seven kinds of area, each with its own layout, colours and plants. Nearly half are mostly land:
+  - **Pond**: one pond of any size, anywhere in the area, tilted and irregular, often with smaller pools nearby. (The home pond keeps its original shape.)
   - **River**: a wide braided river with islands and sandbars.
   - **Lake**: open deep water with wooded islands.
   - **Marsh**: scattered pools joined by reedy shallows.
-  - **Meadow**: mostly land, with flowers, trees and a thin creek.
+  - **Meadow**: mostly land, with flowers, trees and a thin winding creek.
+  - **Forest**: dense trees around a creek and a pool or two.
+  - **Rocky**: a field of boulders that frogs climb over or leap between.
 - Dead-end creeks branch off the main water in many areas.
 - Every area can be crossed, though sometimes only by swapping animals.
 - The minimap marks portals with a pink O. Every way back leads to the same area you left. The top right shows the area type and where you are relative to home, and the footer counts areas visited.
