@@ -29,7 +29,7 @@
 <canvas id="c"></canvas>
 <div id="foot">
   <div class="h">@pondway.ascii</div>
-  <div class="row"><span>strides<b id="s-d">0</b></span><span>zoom<b id="s-z">1.0x</b></span><span>sparks<b id="s-sp">0/0</b></span><span>critters<b id="s-cr">0</b></span><span>letters<b id="s-let">0</b></span><span>fps<b id="s-fps">0</b></span></div>
+  <div class="row"><span>strides<b id="s-d">0</b></span><span>zoom<b id="s-z">1.0x</b></span><span>sparks<b id="s-sp">0/0</b></span><span>critters<b id="s-cr">0</b></span><span>letters<b id="s-let">0</b></span><span>ponds<b id="s-pd">1</b></span><span>fps<b id="s-fps">0</b></span></div>
 </div>
 <div id="touch">
   <div id="stick"><div id="knob"></div></div>
@@ -130,20 +130,28 @@ function drawChar(c, x, y, ang, ph, t, jh, sc) {
 
 // ---------- world ----------
 const kind = new Uint8Array(WC * WR), dn = new Float32Array(WC * WR), rip = new Float32Array((COLS + 2) * (ROWS + 2));
-let objs = [], obst = [], pads = [], mm = [], pondN = 0, riverY = () => WR / 2, fadeT = -1e9;
-// Pond 0 keeps the original hand-tuned shape; every other pond is generated from its index, so revisiting one rebuilds it identically.
-function buildWorld(n) {
-  pondN = n; rng = mkRng(n ? n * 104729 + 7 : 7); const sr = mkRng(n * 7919 + 13);
+let objs = [], obst = [], pads = [], mm = [], pondX = 0, pondY = 0, riverY = () => WR / 2, riverX = () => WC / 2, exits = { n:false, s:false }, fadeT = -1e9;
+const visited = new Set(['0,0']);
+const where = () => !pondX && !pondY ? 'home pond' : [pondY && `${Math.abs(pondY)} ${pondY < 0 ? 'north' : 'south'}`, pondX && `${Math.abs(pondX)} ${pondX > 0 ? 'east' : 'west'}`].filter(Boolean).join(', ');
+// The home pond (0, 0) keeps the original hand-tuned shape; every other pond is generated from its grid position, so revisiting one rebuilds it identically.
+function buildWorld(px, py) {
+  pondX = px; pondY = py; const n = py ? px * 92821 + py * 68917 + 5 : px; rng = mkRng(n ? n * 104729 + 7 : 7); const sr = mkRng(n * 7919 + 13);
   const S = n ? { cx:WC / 2 + (sr() - .5) * 30, cy:WR / 2 + (sr() - .5) * 14, rx:112 * (.8 + sr() * .25), ry:50 * (.8 + sr() * .25), a2:sr() * .1, p2:sr() * 6.28, a3:.05 + sr() * .12, p3:sr() * 6.28, a5:.03 + sr() * .08, p5:sr() * 6.28 }
     : { cx:WC / 2, cy:WR / 2, rx:112, ry:50, a2:0, p2:0, a3:.12, p3:0, a5:.08, p5:1 };
   if (n) { const w = 1 + S.a2 + S.a3 + S.a5; S.rx = Math.min(S.rx, (WC / 2 - 20 - Math.abs(S.cx - WC / 2)) / w); S.ry = Math.min(S.ry, (WR / 2 - 8 - Math.abs(S.cy - WR / 2)) / w); }
   const ma = 3 + sr() * 5, mf = .03 + sr() * .03, mp = sr() * 6.28;
   riverY = x => S.cy + Math.sin(x * mf + mp) * ma * Math.min(1, Math.abs(x - S.cx) / 40);
+  // A side stream between two stacked ponds is decided by the edge they share, so both ponds agree on it.
+  const vLink = edge => mkRng(px * 31337 + edge * 7331 + 99)() < .45;
+  exits = { n:vLink(py - 1), s:vLink(py) };
+  const mb = 3 + sr() * 4, mg = .04 + sr() * .03, mq = sr() * 6.28;
+  riverX = y => S.cx + Math.sin(y * mg + mq) * mb * XS * Math.min(1, Math.abs(y - S.cy) / 20);
   for (let y = 0; y < WR; y++) for (let x = 0; x < WC; x++) {
     const dx = (x - S.cx + .5) / S.rx, dy = (y - S.cy + .5) / S.ry, th = Math.atan2(dy, dx), i = y * WC + x;
     const dp = Math.hypot(dx, dy) / (1 + S.a2 * Math.sin(2 * th + S.p2) + S.a3 * Math.sin(3 * th + S.p3) + S.a5 * Math.sin(5 * th + S.p5));
-    const dr = n || x > S.cx ? Math.abs(y + .5 - riverY(x + .5)) / 4 : 9;
-    const d = Math.min(dp, dr); dn[i] = d; kind[i] = d < .58 ? 2 : d < 1 ? 1 : 0;
+    const dr = Math.abs(y + .5 - riverY(x + .5)) / 4;
+    const dv = (exits.n && y < S.cy) || (exits.s && y > S.cy) ? Math.abs(x + .5 - riverX(y + .5)) / (4 * XS) : 9;
+    const d = Math.min(dp, dr, dv); dn[i] = d; kind[i] = d < .58 ? 2 : d < 1 ? 1 : 0;
   }
   shT = new Int16Array(WC).fill(-1); shB = new Int16Array(WC).fill(-1);
   for (let x = 0; x < WC; x++) for (let y = 0; y < WR; y++) if (kind[y * WC + x] > 0) { if (shT[x] < 0) shT[x] = y; shB[x] = y; }
@@ -268,18 +276,18 @@ function populate() {
   for (let i = 0; i < 36; i++) flies.push({ x:Math.random() * WC, y:Math.random() * WR, vx:0, vy:0 });
   spawnSparks();
 }
-function travel(dir) {
-  buildWorld(pondN + dir);
-  const tx = dir > 0 ? 8 : WC - 9, ty = riverY(tx); let best = 1e9;
+function travel(dx, dy) {
+  buildWorld(pondX + dx, pondY + dy); visited.add(`${pondX},${pondY}`);
+  const ty0 = dy > 0 ? 6 : WR - 7, tx = dx > 0 ? 8 : dx < 0 ? WC - 9 : riverX(ty0), ty = dx ? riverY(tx) : ty0; let best = 1e9;
   for (let y = 2; y < WR - 2; y++) for (let x = 2; x < WC - 2; x++) { const d = Math.hypot(x - tx, y - ty); if (d < best && canStand(C, x, y)) { best = d; P.x = x; P.y = y; } }
   P.vx *= .5; P.vy *= .5; camx = P.x; camy = P.y; populate(); fadeT = performance.now();
-  note(`Pond ${pondN + 1}. ${dir > 0 ? 'The river carries you on.' : 'Back upstream.'}`, 2600);
+  const at = where(); note(`${at[0].toUpperCase() + at.slice(1)}. Waters lead ${['east', 'west', exits.n && 'north', exits.s && 'south'].filter(Boolean).join(', ')}.`, 3200);
 }
 function spawnDrops(x, y, n) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = 2 + Math.random() * 5; drops.push({ x, y, vx:Math.cos(a) * v, vy:Math.sin(a) * v * .6, z:Math.random(), vz:7 + Math.random() * 6 }); } if (drops.length > 90) drops.splice(0, drops.length - 90); }
-function act(now) {
+function act(now, aim) {
   if (P.jump) return;
   if (!C.jump) { for (let k = 0; k < 3; k++) addRipple(P.x, P.y, 1.1, now + k * 260); plop(); note('Splash!', 1000); return; }
-  const a = Math.hypot(P.vx, P.vy) > 1 ? Math.atan2(P.vy, P.vx) : P.ang;
+  const a = aim ?? (Math.hypot(P.vx, P.vy) > 1 ? Math.atan2(P.vy, P.vx) : P.ang);
   for (let d = C.jump; d >= 3; d -= 1) { const x = P.x + Math.cos(a) * d * XS, y = P.y + Math.sin(a) * d;
     if (canStand(C, x, y)) { P.jump = { x0:P.x, y0:P.y, x1:x, y1:y, t0:now, u:0, d:C.swim ? (C.name === 'Big Fish' ? .85 : .6) : .5 }; P.ang = a;
       if (C.swim) { const hd = C.name === 'Big Fish' ? 5.5 : 2.5, hxp = P.x + Math.cos(a) * hd * C.sc * XS, hyp = P.y + Math.sin(a) * hd * C.sc; spawnDrops(hxp, hyp, 18); addRipple(hxp, hyp, 1.2, now); addRipple(hxp, hyp, .7, now + 180); plop(1.2); } return; } }
@@ -287,9 +295,14 @@ function act(now) {
 }
 addEventListener('pointerdown', audioInit);
 addEventListener('keydown', onKey);
+const SAVE_KEY = 'pondway.settings';
+// Storage can be blocked (private mode, some file:// setups); settings then just don't persist.
+function saveSettings() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ follow, soundOn })); } catch (e) { if (!(e instanceof DOMException)) throw e; } }
+try { const saved = JSON.parse(localStorage.getItem(SAVE_KEY)); if (saved) { follow = saved.follow === true; soundOn = saved.soundOn !== false; } } catch (e) { if (!(e instanceof DOMException || e instanceof SyntaxError)) throw e; }
+cv.style.cursor = follow ? 'crosshair' : '';
 function onKey(e) {
   const k = e.key.toLowerCase(); audioInit();
-  if (k === 'n') { soundOn = !soundOn; if (AC) master.gain.setTargetAtTime(soundOn ? .55 : 0, AC.currentTime, .1); if (state === 'play') note(soundOn ? 'Sound on.' : 'Sound off.', 1000); return; }
+  if (k === 'n') { soundOn = !soundOn; saveSettings(); if (AC) master.gain.setTargetAtTime(soundOn ? .55 : 0, AC.currentTime, .1); if (state === 'play') note(soundOn ? 'Sound on.' : 'Sound off.', 1000); return; }
   if (state === 'select') {
     if (k === 'arrowleft' || k === 'a') sel = (sel + 3) % 4; else if (k === 'arrowright' || k === 'd') sel = (sel + 1) % 4;
     else if (k.length === 1 && '1234'.includes(k)) { sel = +k - 1; startGame(); } else if (k === 'enter' || k === ' ') startGame(); else return;
@@ -297,7 +310,7 @@ function onKey(e) {
   }
   if (k === 'escape') { state = 'select'; keys.clear(); ripples = []; zTarget = 1; setView(1); return; }
   if (k === ' ') { e.preventDefault(); if (!e.repeat) act(performance.now()); return; }
-  if (k === 'f') { follow = !follow; cv.style.cursor = follow ? 'crosshair' : ''; note(follow ? 'Following your cursor.' : 'Keyboard steering.', 1400); return; }
+  if (k === 'f') { follow = !follow; saveSettings(); cv.style.cursor = follow ? 'crosshair' : ''; note(follow ? 'Following your cursor.' : 'Keyboard steering.', 1400); return; }
   if (k === '=' || k === '+') { zTarget = Math.min(3.4, zTarget * 1.25); return; }
   if (k === '-' || k === '_') { zTarget = Math.max(ZMIN, zTarget / 1.25); return; }
   if (k === 'm') { zTarget = zTarget > ZMIN * 1.05 ? ZMIN : 1.6; return; }
@@ -324,6 +337,8 @@ cv.addEventListener('pointerdown', e => {
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase())); addEventListener('blur', () => keys.clear());
 cv.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; const r = cv.getBoundingClientRect(); mouse = { x:(e.clientX - r.left) / r.width * COLS * CW, y:(e.clientY - r.top) / r.height * ROWS * CH }; });
 cv.addEventListener('pointerleave', () => { mouse = null; });
+const cursorDelta = () => [((mouse.x / cw + fx) / ks + gox - P.x) / XS, (mouse.y / chh + fy) / ks + goy - P.y];
+cv.addEventListener('pointerdown', e => { if (state !== 'play' || !follow || !mouse || e.pointerType !== 'mouse' || e.button !== 0) return; const [dx, dy] = cursorDelta(); act(performance.now(), Math.atan2(dy, dx)); });
 cv.addEventListener('wheel', e => { if (state !== 'play') return; e.preventDefault(); zTarget = clamp(zTarget * (e.deltaY < 0 ? 1.12 : .89), ZMIN, 3.4); }, { passive:false });
 
 function update(now, dt, t) {
@@ -338,7 +353,7 @@ function update(now, dt, t) {
     let ix = (has('d', 'arrowright') ? 1 : 0) - (has('a', 'arrowleft') ? 1 : 0), iy = (has('s', 'arrowdown') ? 1 : 0) - (has('w', 'arrowup') ? 1 : 0);
     if (Math.hypot(JX, JY) > .18) { ix += JX; iy += JY; }
     if (follow && mouse && !ix && !iy) {
-      const dx = ((mouse.x / cw + fx) / ks + gox - P.x) / XS, dy = (mouse.y / chh + fy) / ks + goy - P.y, d = Math.hypot(dx, dy);
+      const [dx, dy] = cursorDelta(), d = Math.hypot(dx, dy);
       if (d > 1.2) { const s = Math.min(1, (d - 1.2) / 6) / d; ix = dx * s; iy = dy * s; }
     }
     const m = Math.hypot(ix, iy); if (m > 1) { ix /= m; iy /= m; }
@@ -356,7 +371,11 @@ function update(now, dt, t) {
         if (wakes.length > 160) wakes.splice(0, wakes.length - 160); } }
     if (kind[(P.y | 0) * WC + (P.x | 0)] > 0 && (emitD > 2.6 || (sp < .8 && now > emitT + 1800 && C.swim))) { addRipple(P.x, P.y, sp > .8 ? .55 : .3, now, 2.2); emitD = 0; emitT = now; }
   }
-  if (!P.jump) { const dir = P.x > WC - 4 ? 1 : P.x < 3 && pondN > 0 ? -1 : 0; if (dir && Math.abs(P.y - riverY(P.x)) < 9) travel(dir); }
+  if (!P.jump) {
+    const onH = Math.abs(P.y - riverY(P.x)) < 9, onV = Math.abs(P.x - riverX(P.y)) < 9 * XS;
+    const ex = P.x > WC - 4 && onH ? [1, 0] : P.x < 3 && onH ? [-1, 0] : P.y < 3 && exits.n && onV ? [0, -1] : P.y > WR - 4 && exits.s && onV ? [0, 1] : null;
+    if (ex) travel(ex[0], ex[1]);
+  }
   if (C.swim && !P.jump && Math.hypot(P.vx, P.vy) > 1 && t > bubT + .16) { bubT = t; bubbles.push({ x:P.x - Math.cos(P.ang) * 2.5 * XS * C.sc + (Math.random() - .5) * 2, y:P.y - Math.sin(P.ang) * 2.5 * C.sc + (Math.random() - .5), t }); if (bubbles.length > 40) bubbles.shift(); }
   for (let i = wakes.length - 1; i >= 0; i--) { const w = wakes[i]; if (now - w.t > 1800) { wakes.splice(i, 1); continue; } const f = Math.exp(-dt * 1.2); w.vx *= f; w.vy *= f; w.x += w.vx * dt; w.y += w.vy * dt; }
   for (let i = drops.length - 1; i >= 0; i--) { const d = drops[i]; d.x += d.vx * dt * XS; d.y += d.vy * dt; d.z += d.vz * dt; d.vz -= 24 * dt; if (d.z < 0) { if (Math.random() < .5) addRipple(d.x, d.y, .22, now); drops.splice(i, 1); } }
@@ -532,15 +551,15 @@ function frame(now) {
     ctx.font = fnt(7.2 * gz); const pxv = (P.x - gox) * ks - fx, pyv = (P.y - goy) * ks - fy;
     if (ks > .75) { const ty = Math.max(2, pyv - P.jh * 1.6 * ks - (C.swim ? 6 : 9) * ks); txt(C.name, pxv, ty, C.color); txt('v', pxv, ty + 1.6, C.color); }
     else { ctx.strokeStyle = C.color; ctx.lineWidth = 2; ctx.globalAlpha = .5 + .4 * Math.sin(t * 5); ctx.beginPath(); ctx.arc(pxv * cw, pyv * chh, 12 + 4 * Math.sin(t * 5), 0, 6.283); ctx.stroke(); ctx.globalAlpha = 1; txt(C.name, pxv, pyv - 4, C.color); }
-    drawBokeh(t); drawMini(); hud('pond ' + (pondN + 1) + ' . ' + phaseName + (rainAmt > .3 ? ' . rain' : '') + (soundOn ? '' : ' . muted'), COLS * CW - 14, 20, '#7fe3ff', 'right');
-    const h = now < msgUntil ? msg : (isTouch ? 'stick to move | hop to jump or splash | just hang out' : (follow ? 'cursor steers, f for keys' : 'wasd / arrows move, f follow cursor') + ' | space action | scroll zoom, m map | r rain | n sound | esc change character'); hud(h, COLS * CW / 2, ROWS * CH - 14, now < msgUntil ? C.color : '#6a667b', 'center');
+    drawBokeh(t); drawMini(); hud(where() + ' . ' + phaseName + (rainAmt > .3 ? ' . rain' : '') + (soundOn ? '' : ' . muted'), COLS * CW - 14, 20, '#7fe3ff', 'right');
+    const h = now < msgUntil ? msg : (isTouch ? 'stick to move | hop to jump or splash | just hang out' : (follow ? 'cursor steers, click hops, f for keys' : 'wasd / arrows move, f follow cursor') + ' | space action | scroll zoom, m map | r rain | n sound | esc change character'); hud(h, COLS * CW / 2, ROWS * CH - 14, now < msgUntil ? C.color : '#6a667b', 'center');
   }
   if (now - fadeT < 700) { ctx.fillStyle = `rgba(0,0,0,${1 - (now - fadeT) / 700})`; ctx.fillRect(0, 0, COLS * CW, ROWS * CH); }
   document.getElementById('s-d').textContent = Math.round(dist / 4); document.getElementById('s-z').textContent = zoom.toFixed(1) + 'x'; document.getElementById('s-sp').textContent = state === 'play' ? `${got}/${got + sparks.length}` : '0/0';
-  document.getElementById('s-cr').textContent = state === 'play' ? fish.length + flies.length + 1 : 4; document.getElementById('s-let').textContent = letters.toLocaleString(); document.getElementById('s-fps').textContent = Math.round(fpsS);
+  document.getElementById('s-cr').textContent = state === 'play' ? fish.length + flies.length + 1 : 4; document.getElementById('s-let').textContent = letters.toLocaleString(); document.getElementById('s-pd').textContent = visited.size; document.getElementById('s-fps').textContent = Math.round(fpsS);
   requestAnimationFrame(frame);
 }
-buildWorld(0); requestAnimationFrame(frame);
+buildWorld(0, 0); requestAnimationFrame(frame);
 </script>
 </body>
 </html>
